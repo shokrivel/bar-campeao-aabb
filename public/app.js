@@ -83,7 +83,7 @@ function gatewayPanel(){
  btn('Verificar conexão','gatewayProbe')+disable+(options?'<p>Conexão verificada. Disponível para configurar por cinco minutos.</p>':'')+controls+'</article>'
 }
 function manage(){let valid=s.orders.filter(o=>o.stage!==5)
-return gatewayPanel()+notificationsPanel()+'<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
+return (s.moderatorName?'<details><summary>Conta de moderação · '+esc(s.moderatorName)+'</summary>'+form('moderatorPassword',currentPassword()+moderatorPasswordFields(),'Alterar senha e encerrar sessões')+'</details>':'')+gatewayPanel()+notificationsPanel()+'<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
 function details(p={}){
  return field('Nome completo','name',p.name)+field('Apelido no clube','nick',p.nick)+
  (p.end?'<small>CPF •••.•••.•••-'+esc(p.end)+'</small>':field('CPF de teste','cpf','','text','required maxlength="14" inputmode="numeric"')+'<small>Somente os dois últimos dígitos serão guardados.</small>')+
@@ -92,6 +92,16 @@ function details(p={}){
 }
 const currentPassword=()=>field('Senha atual','current','','password')
 const passwordField=()=>field('Nova senha • mínimo 8 caracteres','pass','','password','required minlength="8" autocomplete="new-password"')
+function moderatorFields(){
+ const username=field('Login de moderação','username')
+ const pass=field('Senha','pass','','password')
+ if(s.moderatorMode==='activate')return '<p>Use o código exibido na janela do servidor para definir a primeira senha.</p>'+form('moderatorActivate',username+field('Código do terminal','pin','','password')+moderatorPasswordFields(),'Ativar e entrar')
+ if(s.moderatorMode==='login')return form('moderatorLogin',username+pass,'Entrar como moderador')
+ return form('staff',field('Código do terminal','pin','','password'),'Entrar como moderador')
+}
+function moderatorPasswordFields(){
+ return field('Nova senha · mínimo de 12 caracteres','pass','','password','required minlength="12" autocomplete="new-password"')+field('Confirme a nova senha','confirm','','password','required minlength="12" autocomplete="new-password"')
+}
 function account(){
  let email=field('E-mail','email','','email')
  let login=email+field('Senha','pass','','password')
@@ -100,7 +110,7 @@ function account(){
  '<details><summary>Criar conta de cliente</summary>'+form('register',details()+email+passwordField(),'Criar conta de teste')+'</details>'+
  '<details><summary>Esqueci a senha</summary><p>Use o código gerado anteriormente no seu perfil.</p>'+form('recover',email+field('Código de recuperação','code','','password')+passwordField(),'Redefinir senha')+'</details>'+
  '<details><summary>Equipe</summary>'+form('employeeLogin',login,'Entrar como funcionário')+'</details>'+
- '<details><summary>Moderação</summary>'+form('staff',field('Código do terminal','pin','','password'),'Entrar como moderador')+'</details>'
+ '<details><summary>Moderação</summary>'+moderatorFields()+'</details>'
 }
 function profilePage(){
  const p={...s.me,...s.profile}
@@ -194,7 +204,7 @@ if(a==='banner'){
 }
 if(a==='product'){let file=d.photo;delete d.photo;if(file.size)d.photo=await photo(file);else if(d.remove==='remove')d.photo='';d={rows:[{...d,price:Math.round(+d.price*100),off:+d.off,active:d.active==='sim'}]};a='products'}
 let v=await call(a,{...d,ticket:k,id:k});if(a==='newCode'){f.reset();window.prompt('Guarde o código em local seguro. Ele só aparece agora.',v.code);return}
-if(['recover','changePassword'].includes(a)){page='Entrar';cart={};token=crypto.randomUUID();await refresh();toast('Senha alterada. Entre de novo.');return}
+if(['recover','changePassword','moderatorPassword'].includes(a)){page='Entrar';cart={};token=crypto.randomUUID();await refresh();toast('Senha alterada. Entre de novo.');return}
 if(v.role&&a!=='profile')page=v.role==='cliente'?(chosen().length?'Carrinho':'Cardápio'):'Pedidos'
 if(v.ticket||v.checkout){page='Pedidos';cart={};token=crypto.randomUUID()}
 if(a==='banner')editingBanner=''

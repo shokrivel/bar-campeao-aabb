@@ -89,3 +89,18 @@ O fluxo HTTP foi testado com clientes Node. Sessão por cookie e funcionamento n
 ## Pagamentos opcionais
 
 Consulte [PAGAMENTOS.md](PAGAMENTOS.md) para configurar o gateway da empresa e habilitar os métodos no painel do moderador.
+
+## Conta individual do moderador
+
+A conta de moderação pertence ao banco local do servidor. Em uma instalação nova, com o servidor parado, execute uma única vez `node criar-moderador.cjs nome_do_login` na pasta do projeto. O comando recusa substituir uma conta existente. Para uma instalação já provisionada, basta reiniciar o servidor.
+
+1. No computador do servidor, abra http://127.0.0.1:3877 e escolha **Entrar → Moderação**.
+2. No primeiro acesso, informe o login, o código exibido ao iniciar o servidor e uma senha de pelo menos 12 caracteres. Confirme a senha e clique em **Ativar e entrar**. Se o servidor reiniciar antes da ativação, use o novo código.
+3. Nos próximos acessos, use login e senha. O código compartilhado não funciona em bancos com conta provisionada.
+4. Para alterar a senha, abra **Gestão → Conta de moderação**. A troca encerra as sessões de moderação. Guarde a senha em local privado. Não há recuperação automática por e-mail.
+
+A moderação fica no painel local do computador. Os aplicativos de cliente na rede do clube não aceitam login de moderador. Após ativar a conta, faça um backup novo. Uma cópia anterior à ativação não contém a nova senha.
+
+## iOS
+
+O fluxo **iOS simulator** gera o pacote JavaScript e os recursos iOS com Expo. O arquivo ios-js-simulator não é instalável em iPhone. A opção manual native usa macOS e Xcode para montar o aplicativo de simulador e registrar uma captura. O endereço local de teste aponta para o Mac que executa o simulador. Para um aparelho físico ou TestFlight, configure a API HTTPS, a assinatura Apple e uma compilação separada para dispositivos.

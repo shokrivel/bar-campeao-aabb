@@ -44,11 +44,20 @@ function matches(p,stored){
 function issue(){return crypto.randomBytes(16).toString('hex')}
 const digest=code=>crypto.createHash('sha256').update(code).digest('hex')
 module.exports=function accounts(db){
-  db.exec(`CREATE TABLE IF NOT EXISTS profiles(uid INTEGER PRIMARY KEY, details TEXT NOT NULL);
+  db.exec(`CREATE TABLE IF NOT EXISTS moderator_account(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT UNIQUE NOT NULL,hash TEXT);
+  CREATE TABLE IF NOT EXISTS profiles(uid INTEGER PRIMARY KEY, details TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS employees(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,hash TEXT,active INTEGER);
   CREATE TABLE IF NOT EXISTS recovery(uid INTEGER PRIMARY KEY, digest TEXT, expires INTEGER)`)
   const sql=q=>db.prepare(q),sessions=new Map(),failures=new Map()
-  const moderator=process.env.CLUBE_PIN||crypto.randomBytes(8).toString('hex')
+  const account=()=>sql('SELECT username,hash FROM moderator_account WHERE id=1').get()
+  const activation=crypto.randomBytes(8).toString('hex')
+  const moderator=account()?.hash?'login individual':account()?activation:process.env.CLUBE_PIN||activation
+  function provision(username){
+    requireValue(/^[a-z][a-z0-9._-]{2,39}$/.test(username),'Login inválido')
+    requireValue(!account(),'A conta já existe')
+    sql('INSERT INTO moderator_account(id,username) VALUES(1,?)').run(username)
+    for(const [key,s] of sessions)if(s.role==='moderador')sessions.delete(key)
+  }
   const getProfile=uid=>JSON.parse(sql('SELECT details FROM profiles WHERE uid=?').get(uid)?.details||'{}')
   function revoke(uid,employee){
     for(const [key,s] of sessions)if(uid&&s.uid===uid||employee&&s.employee===employee)sessions.delete(key)
@@ -79,7 +88,26 @@ module.exports=function accounts(db){
     }
     function end(){sessions.delete(sid);cookie('',0);return {}}
     if(a==='logout')return end()
+    if(['moderatorLogin','moderatorActivate','moderatorPassword'].includes(a)){
+      requireValue(!req.localClientOnly,'Acesso restrito')
+      const row=account()
+      requireValue(row,'Conta indisponível')
+      const change=a==='moderatorPassword'
+      if(change)requireValue(role==='moderador','Acesso restrito')
+      authenticate('moderador',()=>{
+        if(!change&&String(b.username||'').trim().toLowerCase()!==row.username)return false
+        if(a==='moderatorActivate')return !row.hash&&b.pin===activation
+        return !!row.hash&&matches(change?b.current:b.pass,row.hash)
+      })
+      if(a==='moderatorLogin')return login('moderador')
+      const pass=text(b.pass,128)
+      requireValue(pass.length>=12&&pass===b.confirm&&pass!==activation&&pass!==b.current,'Confira a confirmação e use ao menos 12 caracteres diferentes da senha anterior')
+      requireValue(sql('UPDATE moderator_account SET hash=? WHERE id=1 AND hash IS ?').run(password(pass),row.hash).changes===1)
+      for(const [key,s] of sessions)if(s.role==='moderador')sessions.delete(key)
+      return change?end():login('moderador')
+    }
     if(a==='staff'){
+      requireValue(!account()&&!req.localClientOnly,'Use a conta de moderação')
       authenticate('moderador',()=>b.pin===moderator)
       return login('moderador')
     }
@@ -152,10 +180,11 @@ module.exports=function accounts(db){
   }
   function extras(session){
     const {uid,role,employee,until}=session
-    return {expires:until,profile:uid?getProfile(uid):undefined,
+    const mod=account()
+    return {moderatorMode:mod?(mod.hash?'login':'activate'):'terminal',moderatorName:role==='moderador'?mod?.username:undefined,expires:until,profile:uid?getProfile(uid):undefined,
       sessionCount:uid?[...sessions.values()].filter(s=>s.uid===uid).length:undefined,
       employees:role==='moderador'?sql('SELECT id,email,name,active FROM employees ORDER BY name').all():undefined,
       operator:employee?sql('SELECT name FROM employees WHERE id=?').get(employee)?.name:undefined}
   }
-  return {handle,state,extras,moderator}
+  return {handle,state,extras,moderator,provision}
 }
