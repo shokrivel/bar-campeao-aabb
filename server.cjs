@@ -26,7 +26,7 @@ check(u&&hash(pass,u.hash.split(':')[0])===u.hash.split(':')[1],'Credenciais inv
 let s=JSON.parse(get('SELECT data FROM state').get().data),products=s.products,users=get('SELECT id,email,data FROM users').all().map(u=>({id:u.id,email:u.email,...JSON.parse(u.data)})),me=users.find(u=>u.id===uid)
 if(a==='state'){
 let orders=role?get('SELECT data FROM orders ORDER BY id DESC').all().map(x=>JSON.parse(x.data)).filter(o=>worker||o.uid===uid):[]
-return {...s,stages,orders,role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
+return {...s,...require('./banners.cjs').display(s,admin),stages,orders,role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
 check(role,'Entre na conta')
 let result={}
 if(a==='buy'){
@@ -59,7 +59,7 @@ if(a==='export')return {xlsx:require('./export.cjs')(products).toString('base64'
 else if(a==='reply'){let m=s.messages.find(m=>m.id===b.id);check(m);m.reply=str(b.text,1000)}
 else if(a==='credit'){let u=users.find(u=>u.id===b.id);check(u);u.credit=!!b.credit;get('UPDATE users SET data=? WHERE id=?').run(JSON.stringify(u),u.id)}
 else if(a==='place'){check(/^[A-Z]$/.test(b.code)&&!s.places[b.code],'Use uma inicial livre');s.places[b.code]=str(b.name,40)}
-else if(a==='banner'){s.banners=[str(b.title)+'|'+str(b.subtitle),...s.banners].slice(0,5)}
+else if(a==='banner')require('./banners.cjs').update(s,b)
 else if(a==='person'){let n=str(b.name,40);check(!s.staff.includes(n));s.staff.push(n)}
 else if(a==='products'){
 let seen=new Set();check(Array.isArray(b.rows)&&b.rows.length)

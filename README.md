@@ -1,6 +1,10 @@
-# Bar Campeão - AABB • 0.3 • demonstração local
+# Bar Campeão - AABB • 0.4 • demonstração local
 Use apenas contas, pedidos e valores fictícios. Sem cobrança real.
 Extraia a pasta inteira em um local gravável. Requer Node.js 24 ou superior. No Windows abra Iniciar.cmd ou rode node server.cjs no terminal da pasta. Acesse http://127.0.0.1:3877 e mantenha o terminal aberto. Ctrl+C encerra. O SQLite cria clube.db nessa pasta. Reiniciar preserva registros e encerra sessões. Os códigos de equipe e moderador aparecem no terminal e mudam a cada execução.
+
+## Novidades da versão 0.4
+Em Gestão, o moderador pode criar, editar, ordenar, programar, pausar e excluir banners. Os horários são locais no formulário e armazenados em milissegundos UTC. O início é inclusivo e o fim exclusivo. Até cinco novidades são exibidas por vez. Sem campanhas ativas, aparece uma mensagem padrão.
+Em Catálogo, selecione uma foto para visualizar a prévia. A nova foto substitui a anterior ao salvar. Para apagar a foto, selecione Remover sem escolher outro arquivo.
 
 ## Roteiro
 1. Abra o endereço em uma janela normal. Entre e crie uma conta de teste com nome, apelido, e-mail fictício e senha exclusiva para teste.
