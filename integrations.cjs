@@ -1,12 +1,12 @@
-// Local previews only. No network, no delivery queue and no real payment credentials.
-function previews(db){
+function previews(db,config=null,send,now){
+  const queue=require('./whatsapp.cjs').outbox(db,config,send,now)
   db.exec(`CREATE TABLE IF NOT EXISTS notification_previews(
     ticket TEXT NOT NULL, event TEXT NOT NULL, channel TEXT NOT NULL,
     created INTEGER NOT NULL, message TEXT NOT NULL,
     PRIMARY KEY(ticket,event,channel))`)
   const write=db.prepare('INSERT OR IGNORE INTO notification_previews VALUES(?,?,?,?,?)')
   const lookup=db.prepare('SELECT details FROM profiles WHERE uid=?')
-  const recent=db.prepare('SELECT * FROM notification_previews ORDER BY rowid DESC LIMIT 20')
+  const recent=db.prepare("SELECT n.*,COALESCE(q.status,'preview') AS status FROM notification_previews n LEFT JOIN wa_queue q ON n.channel='WhatsApp' AND q.ticket=n.ticket AND q.event=n.event ORDER BY n.rowid DESC LIMIT 20")
   function record(order,places){
     if(![0,2].includes(order.stage))return
     const profile=JSON.parse(lookup.get(order.uid)?.details||'{}')
@@ -14,10 +14,10 @@ function previews(db){
     const event=ready?'Pronto':'Confirmado'
     const text=(ready?'Seu pedido '+order.ticket+' está pronto!':'Recebemos seu pedido '+order.ticket+'.')+' Destino: '+places[order.place]+'.'
     const time=Date.now()
-    if(profile.consent===true&&profile.phone)write.run(order.ticket,event,'WhatsApp',time,text)
+    if(profile.consent===true&&profile.phone&&write.run(order.ticket,event,'WhatsApp',time,text).changes)queue.enqueue(order.ticket,event,profile)
     if(ready)write.run(order.ticket,event,'Push',time,text)
   }
-  return {record,recent:()=>recent.all()}
+  return {record,queue,recent:()=>recent.all()}
 }
 
 // Isolated provider contract for checkout tests. Amounts are in centavos.

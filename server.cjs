@@ -8,7 +8,7 @@ if(!get('SELECT * FROM state').get())get('INSERT INTO state VALUES(1,?)').run(JS
 places:{C:'Churrasqueira',B:'Bar',P:'Piscina'},counters:{},staff:['Ana','Carlos','Fernanda'],messages:[],banners:['Pausa para um lanche|Escolha onde receber e acompanhe o preparo.','Suco de laranja com 10% de desconto|Feito na hora • 300 ml'],products:[
 ['LAN-001','Misto quente','Lanches',1250,0,'Pão tostado, queijo e presunto','🥪'],['BEB-001','Suco de laranja','Sucos',1000,10,'Laranja espremida na hora • 300 ml','🍊'],['POR-001','Batata frita','Porções',2800,0,'Crocante com sal • 400 g','🍟'],['LAN-002','X-salada','Lanches',2350,0,'Hambúrguer, queijo, alface e tomate','🍔'],['BEB-002','Água mineral','Bebidas',400,0,'Sem gás • 500 ml','💧'],['LAN-003','Pão de queijo','Lanches',650,0,'Porção individual','🧀']].map(([sku,name,cat,price,off,desc,icon])=>({sku,name,cat,price,off,desc,icon,active:true}))}))
 const accounts=require('./accounts.cjs')(db)
-const notifications=require('./integrations.cjs').previews(db)
+const notifications=require('./integrations.cjs').previews(db,process.env.TEST_DB?null:require('./whatsapp.cjs').config(process.env))
 const check=(v,m='Operação inválida')=>{if(!v)throw Error(m)},str=(x,n=90)=>{check(typeof x==='string'&&x.trim()&&x.length<=n,'Confira os campos');return x.trim()},money=x=>Number.isInteger(x)&&x>=0&&x<=1000000
 const stages=['Confirmado','Em preparo','Pronto','Em entrega','Entregue','Cancelado']
 function api(req,res,b){
@@ -103,6 +103,7 @@ if(['buy','move','next','receive','cancel','employeeToggle','logout'].includes(b
   for(const notify of watchers)notify()
 }
 }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}})
+server.on('listening',()=>{const stop=notifications.queue.start();if(stop)server.once('close',stop)})
 server.moderatorCode=accounts.moderator
 module.exports=server
 if(require.main===module)server.listen(Number(process.env.PORT||3877),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'  |  Moderador: '+accounts.moderator))
