@@ -1,0 +1,47 @@
+const assert=require('node:assert/strict')
+const crypto=require('node:crypto')
+process.env.TEST_DB=':memory:'
+process.env.CLUBE_PIN=crypto.randomUUID()
+const server=require('./server.cjs')
+function session(){
+  let cookie=''
+  return async (action,data={},expected=200)=>{
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/api',{
+      method:'POST',headers:{cookie,'Content-Type':'application/json; charset=utf-8'},
+      body:JSON.stringify({action,...data})
+    })
+    const set=response.headers.get('set-cookie')
+    if(set)cookie=set.split(';')[0]
+    const out=await response.json()
+    assert.equal(response.status,expected,action+' '+(out.error||''))
+    return out
+  }
+}
+async function verify(){
+ const phone=session(),panel=session(),kitchen=session()
+ await phone('register',{email:'mobile@example.org',name:'Cliente Teste',nick:'Teste',cpf:'12345678909',phone:'11900000000',pass:crypto.randomUUID(),consent:true})
+ await panel('staff',{pin:process.env.CLUBE_PIN})
+ const employee={name:'Cozinha',email:'kitchen@example.org',pass:crypto.randomUUID()}
+ await panel('employeeCreate',employee)
+ await kitchen('employeeLogin',employee)
+ const buy={token:crypto.randomUUID(),cart:{'BEB-001':2},total:2100,tip:300,person:'Ana',place:'C',pay:'Presencial'}
+ const order=await phone('buy',buy)
+ assert.equal(order.ticket,'C1')
+ assert.deepEqual(await phone('buy',buy),order)
+ assert.equal((await kitchen('state')).orders.length,1)
+ await phone('move',{...order,place:'B'})
+ assert.equal((await kitchen('state')).orders[0].place,'B')
+ await phone('next',{...order,stage:0},400)
+ await kitchen('next',{...order,stage:0})
+ await kitchen('next',{...order,stage:1})
+ const state=await phone('state')
+ assert.equal(state.orders[0].stage,2)
+ assert.equal(state.orders[0].ticket,'C1')
+ assert.equal((await panel('state')).previews.length,3)
+ await kitchen('next',{...order,stage:2})
+ await phone('move',{...order,place:'C'},400)
+ await kitchen('next',{...order,stage:3})
+ assert.equal((await phone('state')).orders[0].stage,4)
+ console.log('HTTP OK: independent client, moderator and kitchen sessions; order C1 delivered at B')
+}
+server.listen(0,'127.0.0.1',()=>verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close()))

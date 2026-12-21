@@ -1,13 +1,16 @@
 module.exports = ({config}) => {
   const demo = process.env.EXPO_PUBLIC_DEMO === '1'
-  if (!demo && process.env.EAS_BUILD && !/^https:\/\//.test(process.env.EXPO_PUBLIC_API_URL || '')) {
+  const usb = process.env.EXPO_PUBLIC_USB === '1'
+  if (usb && demo) throw Error('Escolha apenas um modo')
+  if (!usb && !demo && process.env.EAS_BUILD && !/^https:\/\//.test(process.env.EXPO_PUBLIC_API_URL || '')) {
     throw Error('Configure EXPO_PUBLIC_API_URL com o endereço HTTPS da API.')
   }
   return {
     ...config,
-    name: demo ? 'Bar Campeão Demo' : config.name,
+    plugins: [...(config.plugins||[]),...(usb?['./withUsb.js']:[])],
+    name: usb ? 'Bar Campeão USB' : demo ? 'Bar Campeão Demo' : config.name,
     icon: './logo.png',
-    android: {...config.android,versionCode:6,package:config.android.package+(demo?'.demo':'')},
-    ios: {...config.ios,buildNumber:'6',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
+    android: {...config.android,versionCode:7,package:config.android.package+(usb?'.usb':demo?'.demo':'')},
+    ios: {...config.ios,buildNumber:'7',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
   }
 }

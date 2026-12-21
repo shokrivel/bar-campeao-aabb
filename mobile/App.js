@@ -8,13 +8,18 @@ import logo from './logo';
 
 const offline=process.env.EXPO_PUBLIC_DEMO==='1';
 const demo=offline?require('./demo')():null;
-const url=process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:3877/api';
+const usb=process.env.EXPO_PUBLIC_USB==='1';
+const url=usb?'http://127.0.0.1:3877/api':process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:3877/api';
 async function api(action,data={}){
   if(demo)return demo(action,data);
-  const res=await fetch(url,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action})});
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),8000);
+  try{
+  const res=await fetch(url,{signal:controller.signal,method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action})});
   const value=await res.json();
   if(!res.ok) throw Error(value.error);
   return value;
+  }finally{clearTimeout(timer)}
 }
 const price=p=>Math.round(p.price*(100-p.off)/100);
 const money=v=>'R$ '+(v/100).toFixed(2).replace('.',',');
@@ -49,15 +54,16 @@ export default function App(){
       }
       last.current=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]));
       last.current.signedIn=!!v.me;set(v);report('');
-    }catch{report('Servidor indisponível. Confira a conexão local.')}
+    }catch{if(id===seq.current)report(usb?'Sem conexão. Confira o cabo e execute Conectar-USB.cmd no PC.':'Servidor indisponível. Confira a conexão local.')}
   }
-  useEffect(()=>{refresh();const t=setInterval(refresh,5000);return()=>clearInterval(t)},[]);
+  useEffect(()=>{refresh();const t=setInterval(()=>{if(!lock.current)refresh()},usb?3000:5000);return()=>clearInterval(t)},[]);
   useEffect(()=>{if(pause)return;const t=setInterval(()=>rotate(i=>i+1),7000);return()=>clearInterval(t)},[pause]);
   async function run(action,data,next){
     if(lock.current)return;
     lock.current=true;
     try{
       const response=await api(action,data);
+      if(usb&&action==='buy')Alert.alert('Pedido confirmado',response.ticket+' · '+s.places[data.place]);
       if(action==='newCode'){setRecovery(response.code);write(f=>({...f,current:'',pass:''}));return}
       setRecovery('');setReset(false);toggle(false);
       if(['recover','changePassword'].includes(action))Alert.alert('Senha alterada','Entre de novo.');
@@ -111,6 +117,7 @@ export default function App(){
       <View className="flex-1"><Text className="text-xl font-black tracking-tight text-ink">Bar Campeão</Text><Text className="text-xs font-bold tracking-widest text-club">AABB</Text></View>
       {offline?<Text className="font-bold text-club">DEMO</Text>:<Action title={s.me?'Meu perfil':'Entrar'} onPress={openAccount}/>}
     </View>
+    {usb&&!err&&<Text className="bg-blue-50 px-4 py-2 text-center text-xs font-bold text-club">USB · Painel conectado · Use dados fictícios</Text>}
     {offline&&<Text className="bg-gold px-4 py-2 text-center text-xs font-bold text-ink">Teste offline • sem envio, cobrança ou dados reais</Text>}
     {!!err&&<Text className="bg-gold p-3 text-ink">{err}</Text>}
     <ScrollView key={page} className="flex-1 px-5" keyboardShouldPersistTaps="handled">
@@ -165,6 +172,7 @@ export default function App(){
           <Text className="my-5 text-xl font-bold text-ink">Total   {money(subtotal+tip)}</Text>
           <Action primary title={offline?'Simular pedido':s.me?'Confirmar pedido':'Entrar para finalizar'} onPress={()=>{
             if(!s.me)return openAccount();
+            if(err)return Alert.alert('Sem conexão','Reconecte o celular antes de confirmar.');
             if(!Number.isFinite(tip)||tip<0)return Alert.alert('Revise a gorjeta');
             token.current??=randomUUID();
             run('buy',{cart:Object.fromEntries(items.map(p=>[p.sku,bag[p.sku]])),total:subtotal+tip,tip,person,place,pay,token:token.current},'Pedidos');

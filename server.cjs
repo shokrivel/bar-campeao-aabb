@@ -66,7 +66,7 @@ const server=http.createServer(async(req,res)=>{
 res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'")
 try{
 if(req.method==='GET'){let f=req.url==='/'?'index.html':req.url.slice(1);check(['index.html','app.js','style.css','excel.js','logo.png'].includes(f));res.setHeader('Content-Type',f.endsWith('.svg')?'image/svg+xml':f.startsWith('logo.')?'image/'+(f.endsWith('jpg')?'jpeg':f.split('.')[1]):f.endsWith('js')?'text/javascript':f.endsWith('css')?'text/css':'text/html');return res.end(fs.readFileSync(path.join(__dirname,'public',f)))}
-check(req.method==='POST'&&req.url==='/api'&&req.headers['content-type']==='application/json'&&(!req.headers.origin||req.headers.origin==='http://'+req.headers.host)&&/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host))
+check(req.method==='POST'&&req.url==='/api'&&/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']||'')&&(!req.headers.origin||req.headers.origin==='http://'+req.headers.host)&&/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host))
 let raw='';req.setEncoding('utf8');for await(let part of req){raw+=part;check(raw.length<3000000)}
 db.exec('BEGIN IMMEDIATE');try{let out=api(req,res,JSON.parse(raw));db.exec('COMMIT');res.end(JSON.stringify(out))}catch(e){db.exec('ROLLBACK');throw e}
 }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}})
