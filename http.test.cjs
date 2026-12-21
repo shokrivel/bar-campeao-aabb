@@ -31,6 +31,8 @@ async function verify(){
  assert.equal(stream.status,200)
  const reader=stream.body.getReader()
  assert.match(new TextDecoder().decode((await reader.read()).value),/connected/)
+ for(const pay of ['Pix','Cartao'])await phone('buy',{...buy,pay,paid:2100,status:'paid'},400)
+ assert.deepEqual((await phone('state')).online,[])
  const order=await phone('buy',buy)
  assert.equal(order.ticket,'C1')
  assert.equal(new TextDecoder().decode((await reader.read()).value).trim(),'data: refresh')

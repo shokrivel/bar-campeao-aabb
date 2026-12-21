@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --check public/app.js && node test.cjs && node whatsapp.test.cjs && node backup.test.cjs && node usb.test.cjs && node http.test.cjs
+      - run: node --check public/app.js && node test.cjs && node payments.test.cjs && node checkout.test.cjs && node whatsapp.test.cjs && node backup.test.cjs && node usb.test.cjs && node http.test.cjs
       - run: node excel.test.cjs
       - name: Exercise HTTPS with two clients and ephemeral test keys
         run: |
@@ -27,4 +27,3 @@ jobs:
           echo 'subjectAltName=IP:127.0.0.1' > "$TEST_TLS/ext"
           openssl x509 -req -in "$TEST_TLS/test.csr" -CA "$TEST_TLS/ca.pem" -CAkey "$TEST_TLS/ca.key" -CAcreateserial -days 1 -extfile "$TEST_TLS/ext" -out "$TEST_TLS/test.pem"
           node lan.test.cjs
-

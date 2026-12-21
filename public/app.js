@@ -12,7 +12,7 @@ function qty(p){return cart[p.sku]?`<div>${btn('−','sub',p.sku)} <b>${cart[p.s
 const chosen=()=>s.products.filter(p=>cart[p.sku]),sum=()=>chosen().reduce((a,p)=>a+unit(p)*cart[p.sku],0)
 function menu(){return `<section>${banner()}</section><h2>Cardápio</h2><div class="chips">${[...new Set(['Todos',...s.products.map(p=>p.cat)])].map(t=>btn(t,'cat',t,t===cat?'on':'')).join('')}</div><div class="grid">${s.products.filter(p=>cat==='Todos'||p.cat===cat).map(p=>`<article>${p.photo?'<div class="pic">'+'<img alt="" src="'+p.photo+'">'+'</div>':' '}<div>${p.off?'<span class="tag">−'+p.off+'%</span>':''}<h3>${esc(p.name)}</h3><small>${esc(p.desc)}</small></div><div class="row"><div>${p.off?'<del>'+br(p.price)+'</del><br>':''}<b>${br(unit(p))}</b></div>${qty(p)}</div></article>`).join('')}</div>`}
 function checkout(){if(!chosen().length)return '<p>Seu carrinho está vazio.</p>'+btn('Ver cardápio','go','Cardápio')
-return chosen().map(p=>`<article class="row"><b>${esc(p.name)} • ${br(unit(p)*cart[p.sku])}</b>${qty(p)}</article>`).join('')+(s.me?form('buy',select('Onde quer receber?','place',s.places)+select('Pagamento','pay',s.me.credit?{Presencial:'Presencial',Fiado:'Fiado'}:{Presencial:'Presencial'})+'<details><summary>Adicionar gorjeta</summary>'+select('Atendente','person',Object.fromEntries(s.staff.map(n=>[n,n])))+field('Valor da gorjeta (R$)','tip',0,'number','min="0" step="0.01"')+'</details><strong id="total">Total '+br(sum())+'</strong>','Confirmar pedido'):btn('Entrar para finalizar','account','','primary'))}
+return chosen().map(p=>`<article class="row"><b>${esc(p.name)} • ${br(unit(p)*cart[p.sku])}</b>${qty(p)}</article>`).join('')+(s.me?form('buy',select('Onde quer receber?','place',s.places)+select('Pagamento','pay',Object.fromEntries(['Presencial',...(s.me.credit?['Fiado']:[]),...(s.online||[])].map(k=>[k,k])))+'<details><summary>Adicionar gorjeta</summary>'+select('Atendente','person',Object.fromEntries(s.staff.map(n=>[n,n])))+field('Valor da gorjeta (R$)','tip',0,'number','min="0" step="0.01"')+'</details><strong id="total">Total '+br(sum())+'</strong>','Confirmar pedido'):btn('Entrar para finalizar','account','','primary'))}
 function progress(o){
  const events=o.history||[{stage:0,time:o.date}]
  const time=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
@@ -22,7 +22,11 @@ function progress(o){
  return '<li class="'+(i===o.stage?'current':i<o.stage?'done':'')+'">'+name+'<small>'+(event?time(event.time):'')+'</small></li>'
  }).join('')+'</ol>'
 }
-function orders(admin,worker){return [...s.orders].sort((a,b)=>Number(a.stage>=4)-Number(b.stage>=4)).map(o=>`<article><div class="row"><strong class="big">${o.ticket} · ${esc(s.places[o.place])}</strong><b class="tag">${s.stages[o.stage]}</b></div><small>${esc(o.nick)} • ${new Date(o.date).toLocaleString('pt-BR')}</small>${progress(o)}${o.notes.map(n=>'<p class="warn">'+esc(n)+'</p>').join('')}${o.items.map(i=>'<p>'+i.q+' × '+esc(i.name)+' • '+br(i.unit*i.q)+'</p>').join('')}${o.tip?'<p>Gorjeta para '+esc(o.person)+' • '+br(o.tip)+'</p>':''}<b>${br(o.total)} · ${o.pay}</b><small>${o.stage===5?'Cancelado':'Em aberto '+br(o.total-o.paid)}</small>
+function paymentList(){
+ const labels={queued:'Preparando pagamento',creating:'Preparando pagamento',pending:'Aguardando pagamento',review:'Em revisão. Consulte o atendimento antes de tentar novamente.',failed:'Pagamento recusado',expired:'Pagamento expirado'}
+ return (s.checkouts||[]).map(c=>'<article><strong>'+esc(c.pay)+' · '+br(c.total)+'</strong><p>'+esc(labels[c.status])+'</p><small>'+esc(c.ref)+'</small>'+(c.url&&c.url.startsWith('https://')?'<p><a href="'+esc(c.url)+'" target="_blank" rel="noopener noreferrer">Abrir pagamento</a></p>':'')+'</article>').join('')
+}
+function orders(admin,worker){return paymentList()+[...s.orders].sort((a,b)=>Number(a.stage>=4)-Number(b.stage>=4)).map(o=>`<article><div class="row"><strong class="big">${o.ticket} · ${esc(s.places[o.place])}</strong><b class="tag">${s.stages[o.stage]}</b></div><small>${esc(o.nick)} • ${new Date(o.date).toLocaleString('pt-BR')}</small>${progress(o)}${o.notes.map(n=>'<p class="warn">'+esc(n)+'</p>').join('')}${o.items.map(i=>'<p>'+i.q+' × '+esc(i.name)+' • '+br(i.unit*i.q)+'</p>').join('')}${o.tip?'<p>Gorjeta para '+esc(o.person)+' • '+br(o.tip)+'</p>':''}<b>${br(o.total)} · ${o.pay}</b><small>${o.stage===5?'Cancelado':'Em aberto '+br(o.total-o.paid)}</small>
 ${!worker&&o.stage<3?form('move',select('Novo local','place',s.places,o.place),'Alterar destino',o.ticket):''}
 ${worker&&o.stage<4?btn('Avançar → '+s.stages[o.stage+1],'next',o.ticket,'primary'):''}
 ${admin&&o.stage<3&&!o.paid?btn('Cancelar','cancel',o.ticket):''}
@@ -170,7 +174,7 @@ if(a==='product'){let file=d.photo;delete d.photo;if(file.size)d.photo=await pho
 let v=await call(a,{...d,ticket:k,id:k});if(a==='newCode'){f.reset();window.prompt('Guarde o código em local seguro. Ele só aparece agora.',v.code);return}
 if(['recover','changePassword'].includes(a)){page='Entrar';cart={};token=crypto.randomUUID();await refresh();toast('Senha alterada. Entre de novo.');return}
 if(v.role&&a!=='profile')page=v.role==='cliente'?(chosen().length?'Carrinho':'Cardápio'):'Pedidos'
-if(v.ticket){page='Pedidos';cart={};token=crypto.randomUUID()}
+if(v.ticket||v.checkout){page='Pedidos';cart={};token=crypto.randomUUID()}
 if(a==='banner')editingBanner=''
 if(a==='products')edit=''
 await refresh();if(a==='employeeCreate'){$('#staff').scrollIntoView();toast('Acesso criado');return}if(a==='banner'){$('#campaign').scrollIntoView();toast('Banner salvo');return}toast(v.ticket?'Pedido '+v.ticket+' confirmado':'Tudo certo');scrollTo(0,0)})}
