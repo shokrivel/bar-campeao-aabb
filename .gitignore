@@ -11,3 +11,8 @@ dist/
 *.jks
 *.p12
 platform-tools/
+.private/
+*.pfx
+*.crt
+*.der
+*.apk

@@ -8,9 +8,9 @@ module.exports = ({config}) => {
   return {
     ...config,
     plugins: [...(config.plugins||[]),...(usb?['./withUsb.js']:[])],
-    name: usb ? 'Bar Campeão USB' : demo ? 'Bar Campeão Demo' : config.name,
+    name: usb ? 'Bar Campeão Teste' : demo ? 'Bar Campeão Demo' : config.name,
     icon: './logo.png',
-    android: {...config.android,versionCode:7,package:config.android.package+(usb?'.usb':demo?'.demo':'')},
-    ios: {...config.ios,buildNumber:'7',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
+    android: {...config.android,versionCode:8,package:config.android.package+(usb?'.usb':demo?'.demo':'')},
+    ios: {...config.ios,buildNumber:'8',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
   }
 }

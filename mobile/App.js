@@ -9,13 +9,14 @@ import logo from './logo';
 const offline=process.env.EXPO_PUBLIC_DEMO==='1';
 const demo=offline?require('./demo')():null;
 const usb=process.env.EXPO_PUBLIC_USB==='1';
-const url=usb?'http://127.0.0.1:3877/api':process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:3877/api';
+let pairCode='';
+let url=usb?'http://127.0.0.1:3877/api':process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:3877/api';
 async function api(action,data={}){
   if(demo)return demo(action,data);
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),8000);
   try{
-  const res=await fetch(url,{signal:controller.signal,method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action})});
+  const res=await fetch(url,{signal:controller.signal,method:'POST',credentials:'include',headers:{'Content-Type':'application/json',...(pairCode?{'X-Club-Pair':pairCode}:{})},body:JSON.stringify({...data,action})});
   const value=await res.json();
   if(!res.ok) throw Error(value.error);
   return value;
@@ -37,6 +38,7 @@ function Choices({options,value,choose}){
 }
 const dict=arr=>Object.fromEntries(arr.map(t=>[t,t]));
 export default function App(){
+  const [address,setAddress]=useState(''),[code,setCode]=useState(''),[setup,showSetup]=useState(false)
   const [s,set]=useState(null),[page,go]=useState('Cardápio'),[category,filter]=useState('Todos');
   const [bag,update]=useState({}),[slide,rotate]=useState(0),[pause,hold]=useState(false);
   const [fields,write]=useState({}),[signup,toggle]=useState(false),[err,report]=useState('');
@@ -54,7 +56,7 @@ export default function App(){
       }
       last.current=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]));
       last.current.signedIn=!!v.me;set(v);report('');
-    }catch{if(id===seq.current)report(usb?'Sem conexão. Confira o cabo e execute Conectar-USB.cmd no PC.':'Servidor indisponível. Confira a conexão local.')}
+     }catch{if(id===seq.current)report(pairCode?'Confira o IP, o código, a rede e o servidor HTTPS.':usb?'Sem conexão. Confira o cabo e execute Conectar-USB.cmd no PC.':'Servidor indisponível. Confira a conexão local.')}
   }
   useEffect(()=>{refresh();const t=setInterval(()=>{if(!lock.current)refresh()},usb?3000:5000);return()=>clearInterval(t)},[]);
   useEffect(()=>{if(pause)return;const t=setInterval(()=>rotate(i=>i+1),7000);return()=>clearInterval(t)},[pause]);
@@ -71,6 +73,26 @@ export default function App(){
       write({});await refresh();go(next);
     }catch(e){Alert.alert('Confira os dados',e.message)}finally{lock.current=false}
   }
+  function switchServer(wifi){
+    try{
+      if(wifi&&!/^\d{8}$/.test(code))throw Error('Informe os oito dígitos do código.')
+      url=wifi?require('./endpoint')(address):'http://127.0.0.1:3877/api'
+      pairCode=wifi?code:''
+      ++seq.current;last.current={};token.current=null;set(null);update({});write({});setRecovery('');setCode('');report('');go('Cardápio');showSetup(false);refresh()
+    }catch(e){Alert.alert('Conexão',e.message)}
+  }
+  if(usb&&(!s||setup))return <SafeAreaProvider><SafeAreaView className="flex-1 bg-paper"><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24}}>
+    <Image source={logo} contentFit="contain" style={{width:84,height:84}}/>
+    <Text className="my-4 text-2xl font-bold text-ink">Conectar ao Bar Campeão</Text>
+    <Text className="mb-3 text-slate-600">No emulador ou por cabo, use a conexão USB. Na rede do clube, informe os dados exibidos pelo computador.</Text>
+    {!!err&&<Text className="mb-3 text-ink">{err}</Text>}
+    <Action title="Emulador ou USB" onPress={()=>switchServer(false)}/>
+    <Text className="my-4 font-bold text-ink">Wi-Fi · HTTPS</Text>
+    <TextInput className="mb-3 rounded-xl bg-white p-4 text-ink" placeholder="IP do computador" placeholderTextColor="#64748b" value={address} onChangeText={setAddress} keyboardType="numbers-and-punctuation"/>
+    <TextInput className="mb-3 rounded-xl bg-white p-4 text-ink" placeholder="Código de 8 dígitos" placeholderTextColor="#64748b" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={8} secureTextEntry/>
+    <Action title="Conectar por Wi-Fi" primary onPress={()=>switchServer(true)}/>
+    {s&&<Action title="Voltar" onPress={()=>showSetup(false)}/>}
+  </ScrollView></SafeAreaView></SafeAreaProvider>
   if(!s)return <SafeAreaProvider><SafeAreaView className="flex-1 justify-center bg-paper p-6"><Text className="mb-4 text-xl font-bold text-ink">{err||'Bar Campeão - AABB'}</Text><Action title="Atualizar" onPress={refresh}/></SafeAreaView></SafeAreaProvider>;
   const products=s.products.filter(p=>p.active),items=products.filter(p=>bag[p.sku]);
   const subtotal=items.reduce((a,p)=>a+bag[p.sku]*price(p),0);
@@ -117,7 +139,7 @@ export default function App(){
       <View className="flex-1"><Text className="text-xl font-black tracking-tight text-ink">Bar Campeão</Text><Text className="text-xs font-bold tracking-widest text-club">AABB</Text></View>
       {offline?<Text className="font-bold text-club">DEMO</Text>:<Action title={s.me?'Meu perfil':'Entrar'} onPress={openAccount}/>}
     </View>
-    {usb&&!err&&<Text className="bg-blue-50 px-4 py-2 text-center text-xs font-bold text-club">USB · Painel conectado · Use dados fictícios</Text>}
+    {usb&&<Pressable onPress={()=>s.me&&!err?Alert.alert('Conexão','Saia da conta antes de trocar de servidor.'):showSetup(true)}><Text className="bg-blue-50 px-4 py-2 text-center text-xs font-bold text-club">{pairCode?'Wi-Fi HTTPS':'Emulador / USB'} · {err?'Reconectar':'Dados de teste · Conexão'}</Text></Pressable>}
     {offline&&<Text className="bg-gold px-4 py-2 text-center text-xs font-bold text-ink">Teste offline • sem envio, cobrança ou dados reais</Text>}
     {!!err&&<Text className="bg-gold p-3 text-ink">{err}</Text>}
     <ScrollView key={page} className="flex-1 px-5" keyboardShouldPersistTaps="handled">
