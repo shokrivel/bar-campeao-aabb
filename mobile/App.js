@@ -32,6 +32,7 @@ export default function App(){
   const [s,set]=useState(null),[page,go]=useState('Cardápio'),[category,filter]=useState('Todos');
   const [bag,update]=useState({}),[slide,rotate]=useState(0),[pause,hold]=useState(false);
   const [fields,write]=useState({}),[signup,toggle]=useState(false),[err,report]=useState('');
+  const [reset,setReset]=useState(false),[recovery,setRecovery]=useState('');
   const [place,locate]=useState('C'),[pay,method]=useState('Presencial'),[person,assign]=useState('Sem gorjeta');
   const token=useRef(null),last=useRef({}),lock=useRef(false),seq=useRef(0);
   async function refresh(){
@@ -39,11 +40,12 @@ export default function App(){
     try{
       const v=await api('state');
       if(id!==seq.current)return;
+      if(!v.me&&last.current.signedIn){write({});setRecovery('');update({});method('Presencial');assign('Sem gorjeta');token.current=null}
       for(const o of v.orders)if(v.me&&o.stage===2&&last.current[o.ticket]<2){
         Vibration.vibrate(400);Alert.alert('Pedido pronto',o.ticket+' • '+v.places[o.place]);
       }
       last.current=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]));
-      set(v);report('');
+      last.current.signedIn=!!v.me;set(v);report('');
     }catch{report('Servidor indisponível. Confira a conexão local.')}
   }
   useEffect(()=>{refresh();const t=setInterval(refresh,5000);return()=>clearInterval(t)},[]);
@@ -52,8 +54,11 @@ export default function App(){
     if(lock.current)return;
     lock.current=true;
     try{
-      await api(action,data);
-      if(['logout','buy'].includes(action)){update({});token.current=null;method('Presencial');assign('Sem gorjeta')}
+      const response=await api(action,data);
+      if(action==='newCode'){setRecovery(response.code);write(f=>({...f,current:'',pass:''}));return}
+      setRecovery('');setReset(false);toggle(false);
+      if(['recover','changePassword'].includes(action))Alert.alert('Senha alterada','Entre de novo.');
+      if(['logout','logoutAll','recover','changePassword','buy'].includes(action)){update({});token.current=null;method('Presencial');assign('Sem gorjeta')}
       write({});await refresh();go(next);
     }catch(e){Alert.alert('Confira os dados',e.message)}finally{lock.current=false}
   }
@@ -83,13 +88,25 @@ export default function App(){
       </View>
     </View>;
   }
+  function personal(){
+    return <>{input('name','Nome completo')}{input('nick','Apelido no clube')}
+      {s.profile?.end?<Text className="mb-3">CPF •••.•••.•••-{s.profile.end}</Text>:input('cpf','CPF de teste')}
+      {input('phone','Celular com DDD')}
+      <Text className="text-ink">Autorizar avisos futuros por WhatsApp?</Text>
+      <Choices options={{no:'Não',yes:'Sim'}} value={fields.consent?'yes':'no'} choose={v=>write(f=>({...f,consent:v==='yes'}))}/>
+    </>
+  }
+  function openAccount(){
+    write(s.me?{name:s.me.name,nick:s.me.nick,email:s.me.email,phone:s.profile?.phone||'',consent:!!s.profile?.consent}:{})
+    setRecovery('');toggle(false);setReset(false);go('Conta')
+  }
   const needsLogin=!s.me&&page!=='Cardápio'&&page!=='Carrinho';
   return <SafeAreaProvider><SafeAreaView className="flex-1 bg-paper">
     <StatusBar barStyle="dark-content"/>
     <View className="flex-row items-center gap-3 px-5 py-3">
       <Image source={logo} contentFit="contain" style={{width:68,height:68}}/>
       <View className="flex-1"><Text className="text-xl font-black tracking-tight text-ink">Bar Campeão</Text><Text className="text-xs font-bold tracking-widest text-club">AABB</Text></View>
-      <Action title={s.me?'Sair':'Entrar'} onPress={()=>s.me?run('logout',{},'Cardápio'):go('Conta')}/>
+      <Action title={s.me?'Meu perfil':'Entrar'} onPress={openAccount}/>
     </View>
     {!!err&&<Text className="bg-gold p-3 text-ink">{err}</Text>}
     <ScrollView key={page} className="flex-1 px-5" keyboardShouldPersistTaps="handled">
@@ -105,11 +122,30 @@ export default function App(){
         {products.filter(p=>category==='Todos'||category===p.cat).map(row)}
       </>}
       {needsLogin&&<>
-        <Text className="my-5 text-2xl font-bold text-ink">{signup?'Cadastro de teste':'Minha conta'}</Text>
-        {signup&&<>{input('name','Nome completo')}{input('nick','Apelido no clube')}</>}
-        {input('email','E-mail')}{input('pass','Senha de teste',true)}
-        <Action primary title={signup?'Cadastrar':'Entrar'} onPress={()=>run(signup?'register':'login',fields,items.length?'Carrinho':'Cardápio')}/>
-        <Action title={signup?'Já tenho conta':'Criar conta de teste'} onPress={()=>toggle(!signup)}/>
+        <Text className="my-5 text-2xl font-bold text-ink">{reset?'Recuperar senha':signup?'Cadastro de teste':'Minha conta'}</Text>
+        <Text className="mb-4 text-slate-600">Use apenas dados fictícios.</Text>
+        {signup&&personal()}
+        {input('email','E-mail')}
+        {reset&&input('code','Código de recuperação',true)}
+        {input('pass',reset?'Nova senha':'Senha de teste',true)}
+        <Action primary title={reset?'Redefinir senha':signup?'Cadastrar':'Entrar'} onPress={()=>run(reset?'recover':signup?'register':'login',fields,reset?'Conta':items.length?'Carrinho':'Cardápio')}/>
+        <Action title={signup||reset?'Voltar ao login':'Criar conta de teste'} onPress={()=>{write({});toggle(!reset&&!signup);setReset(false)}}/>
+        {!reset&&!signup&&<Action title="Esqueci a senha" onPress={()=>{write({});setReset(true)}}/>}
+      </>}
+      {page==='Conta'&&s.me&&<>
+        <Text className="my-4 text-2xl font-bold text-ink">Meu perfil</Text>
+        {personal()}
+        {input('email','E-mail')}
+        {input('current','Senha atual',true)}
+        <Action primary title="Salvar dados" onPress={()=>run('profile',fields,'Cardápio')}/>
+        <Text className="my-4 font-bold text-ink">Segurança · {s.sessionCount} sessões</Text>
+        <Text className="mb-4 text-slate-600">Para gerar um código ou trocar a senha, preencha a senha atual acima.</Text>
+        <Action title="Gerar código de recuperação" onPress={()=>run('newCode',{current:fields.current},'Conta')}/>
+        {!!recovery&&<Text selectable className="my-3 bg-yellow-100 p-3">Guarde agora. Uso único em até 30 dias. {recovery}</Text>}
+        {input('pass','Nova senha',true)}
+        <Action title="Trocar senha e sair" onPress={()=>run('changePassword',{current:fields.current,pass:fields.pass},'Conta')}/>
+        <Action title="Sair desta conta" onPress={()=>run('logout',{},'Cardápio')}/>
+        <Action title="Encerrar todas as sessões" onPress={()=>run('logoutAll',{},'Cardápio')}/>
       </>}
       {page==='Carrinho'&&<>
         <Text className="mt-4 text-2xl font-black text-ink">Seu pedido</Text>
@@ -124,7 +160,7 @@ export default function App(){
           {person!=='Sem gorjeta'&&input('tip','Valor em reais')}
           <Text className="my-5 text-xl font-bold text-ink">Total   {money(subtotal+tip)}</Text>
           <Action primary title={s.me?'Confirmar pedido':'Entrar para finalizar'} onPress={()=>{
-            if(!s.me)return go('Conta');
+            if(!s.me)return openAccount();
             if(!Number.isFinite(tip)||tip<0)return Alert.alert('Revise a gorjeta');
             token.current??=randomUUID();
             run('buy',{cart:Object.fromEntries(items.map(p=>[p.sku,bag[p.sku]])),total:subtotal+tip,tip,person,place,pay,token:token.current},'Pedidos');
@@ -157,7 +193,7 @@ export default function App(){
     </ScrollView>
     {page==='Cardápio'&&!!items.length&&<View className="px-5 py-2"><Action primary title={'Ver carrinho   ·   '+money(subtotal)} onPress={()=>go('Carrinho')}/></View>}
     <View className="flex-row justify-around border-t border-slate-200 bg-white py-1">
-      {['Cardápio','Carrinho','Pedidos','Canal'].map(p=><Pressable key={p} className="px-1 py-4" onPress={()=>go(p)}><Text className={page===p?'font-black text-club':'font-medium text-slate-600'}>{p}</Text></Pressable>)}
+      {['Cardápio','Carrinho','Pedidos','Canal'].map(p=><Pressable key={p} className="px-1 py-4" onPress={()=>{write({});setRecovery('');setReset(false);toggle(false);go(p)}}><Text className={page===p?'font-black text-club':'font-medium text-slate-600'}>{p}</Text></Pressable>)}
     </View>
   </SafeAreaView></SafeAreaProvider>;
 }

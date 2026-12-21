@@ -61,17 +61,48 @@ async function photo(file){
  }finally{img.close()}
 }
 function manage(){let valid=s.orders.filter(o=>o.stage!==5)
-return '<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()}
-function account(){let login=field('E-mail','email','','email')+field('Senha • mínimo 8 caracteres','pass','','password')
-return '<p class="warn">Demonstração local. Use apenas dados fictícios.</p>'+form('login',login,'Entrar')+form('register',field('Nome completo','name')+field('Apelido no clube','nick')+login,'Criar conta de teste')+form('staff',field('Código exibido no terminal','pin','','password'),'Acessar equipe ou moderação')}
+return '<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
+function details(p={}){
+ return field('Nome completo','name',p.name)+field('Apelido no clube','nick',p.nick)+
+ (p.end?'<small>CPF •••.•••.•••-'+esc(p.end)+'</small>':field('CPF de teste','cpf','','text','required maxlength="14" inputmode="numeric"')+'<small>Somente os dois últimos dígitos serão guardados.</small>')+
+ field('Celular com DDD','phone',p.phone,'tel')+
+ select('Autorizar avisos no WhatsApp quando disponíveis?','consent',{no:'Não',yes:'Sim'},p.consent?'yes':'no')
+}
+const currentPassword=()=>field('Senha atual','current','','password')
+const passwordField=()=>field('Nova senha • mínimo 8 caracteres','pass','','password','required minlength="8" autocomplete="new-password"')
+function account(){
+ let email=field('E-mail','email','','email')
+ let login=email+field('Senha','pass','','password')
+ return '<p class="warn">Demonstração local. Use somente dados fictícios.</p>'+
+ form('login',login,'Entrar')+
+ '<details><summary>Criar conta de cliente</summary>'+form('register',details()+email+passwordField(),'Criar conta de teste')+'</details>'+
+ '<details><summary>Esqueci a senha</summary><p>Use o código gerado anteriormente no seu perfil.</p>'+form('recover',email+field('Código de recuperação','code','','password')+passwordField(),'Redefinir senha')+'</details>'+
+ '<details><summary>Equipe</summary>'+form('employeeLogin',login,'Entrar como funcionário')+'</details>'+
+ '<details><summary>Moderação</summary>'+form('staff',field('Código do terminal','pin','','password'),'Entrar como moderador')+'</details>'
+}
+function profilePage(){
+ const p={...s.me,...s.profile}
+ return '<p class="warn">Use dados fictícios. Esta versão não envia mensagens.</p>'+
+ form('profile',details(p)+field('E-mail','email',s.me.email,'email')+currentPassword(),'Salvar dados')+
+ '<h2>Segurança</h2><article><b>Sessões abertas • '+s.sessionCount+'</b><p>Esta sessão expira em '+new Date(s.expires).toLocaleString('pt-BR')+'</p>'+btn('Sair','exit')+' '+btn('Encerrar todas','logoutAll')+'</article>'+
+ '<details><summary>Alterar senha</summary>'+form('changePassword',currentPassword()+passwordField(),'Alterar e encerrar sessões')+'</details>'+
+ '<details><summary>Código de recuperação</summary><p>Gere antes de esquecer sua senha. Válido por 30 dias e um único uso. Gerar outro invalida o anterior.</p>'+form('newCode',currentPassword(),'Gerar código')+'</details>'
+}
+function employees(){
+ return '<h2 id="staff">Acessos da equipe</h2><small>Cada funcionário deve usar uma conta própria. A lista de gorjetas é gerenciada separadamente.</small>'+
+ form('employeeCreate',field('Nome do funcionário','name')+field('E-mail','email','','email')+passwordField(),'Criar acesso')+
+ s.employees.map(e=>'<article class="row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.email)+'</small></div>'+btn(e.active?'Suspender acesso':'Reativar acesso','employeeToggle',e.id)+'</article>').join('')
+}
+
 function render(){
 let admin=s.role==='moderador',worker=admin||s.role==='equipe',pages=admin?['Pedidos','Catálogo','Gestão','Canal']:worker?['Pedidos']:['Cardápio','Carrinho','Pedidos','Canal']
 if(worker&&!pages.includes(page))page='Pedidos'
-$('#account').textContent=s.role?(s.me?.nick||s.role)+' · Sair':'Entrar'
+$('#account').textContent=s.me?'Meu perfil':s.role?(s.operator||s.role)+' · Sair':'Entrar'
 $('#nav').innerHTML=pages.map(p=>btn(p+(p==='Carrinho'&&chosen().length?' ('+Object.values(cart).reduce((a,b)=>a+b,0)+')':''),'go',p,page===p?'on':'')).join('')
-document.body.classList.toggle('basket',page==='Cardápio'&&!!chosen().length);let html=page==='Cardápio'?menu():page==='Carrinho'?checkout():!s.role?account():page==='Pedidos'?orders(admin,worker):page==='Catálogo'&&admin?adminPage():page==='Gestão'&&admin?manage():(admin?'':form('message',select('Tipo','kind',{Sugestão:'Sugestão',Reclamação:'Reclamação'})+'<textarea name="text" placeholder="Escreva para a moderação" required></textarea>','Enviar em privado'))+s.messages.map(m=>'<article><b>'+esc(m.kind)+' · '+esc(m.nick)+'</b><p>'+esc(m.text)+'</p>'+(m.reply?'<b>Moderação</b><p>'+esc(m.reply)+'</p>':admin?form('reply',field('Resposta','text'),'Responder',m.id):'Aguardando resposta')+'</article>').join('')
+document.body.classList.toggle('basket',page==='Cardápio'&&!!chosen().length);let html=page==='Cardápio'?menu():page==='Carrinho'?checkout():!s.role?account():page==='Perfil'&&s.me?profilePage():page==='Pedidos'?orders(admin,worker):page==='Catálogo'&&admin?adminPage():page==='Gestão'&&admin?manage():(admin?'':form('message',select('Tipo','kind',{Sugestão:'Sugestão',Reclamação:'Reclamação'})+'<textarea name="text" placeholder="Escreva para a moderação" required></textarea>','Enviar em privado'))+s.messages.map(m=>'<article><b>'+esc(m.kind)+' · '+esc(m.nick)+'</b><p>'+esc(m.text)+'</p>'+(m.reply?'<b>Moderação</b><p>'+esc(m.reply)+'</p>':admin?form('reply',field('Resposta','text'),'Responder',m.id):'Aguardando resposta')+'</article>').join('')
 $('#view').innerHTML=(page==='Cardápio'?'':'<h1>'+esc(page)+'</h1>')+html+(page==='Cardápio'&&chosen().length?btn('Ver carrinho     ·     '+br(sum()),'go','Carrinho','checkout'):'')}
 async function refresh(poll=false){let v=await call('state');if(poll&&busy)return
+if(s.role&&(!v.role||s.me?.id!==v.me?.id)){cart={};token=crypto.randomUUID();edit='';preview=null;editingBanner='';if(poll)page='Cardápio'}
 for(let o of v.orders)if(v.me&&o.stage===2&&previous[o.ticket]<2){toast('Pedido '+o.ticket+' pronto!');navigator.vibrate?.([300,120,300])}
 previous=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]))
 if(poll&&page==='Cardápio'&&v.role===s.role){
@@ -82,7 +113,12 @@ if(!poll||v.role!==s.role||(page==='Pedidos'||page==='Canal')&&!$('form:focus-wi
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){toast(e.message)}finally{busy=false}}
 document.onclick=e=>e.target.closest("[data-do]")&&run(async()=>{let b=e.target.closest('[data-do]');if(!b)return;let {do:a,key:k}=b.dataset
 if(a==='go'){go(k);await refresh();return}
-if(a==='account'){if(s.role){edit='';editingBanner='';preview=null;await call('logout');cart={};token=crypto.randomUUID();page='Cardápio';await refresh()}else go('Entrar');return}
+if(a==='employeeToggle'){
+ const emp=s.employees.find(e=>e.id===+k)
+ await call(a,{id:+k,enabled:!emp.active});await refresh();$('#staff').scrollIntoView();return
+}
+if(a==='account'&&s.me){go('Perfil');await refresh();return}
+if(['account','exit','logoutAll'].includes(a)){if(s.role){edit='';editingBanner='';preview=null;await call(a==='logoutAll'?'logoutAll':'logout');cart={};token=crypto.randomUUID();page='Cardápio';await refresh()}else go('Entrar');return}
 if(a==='export')return exportSheet(s.products)
 if(a==='add'||a==='sub'){cart[k]=Math.min(50,(cart[k]||0)+(a==='add'?1:-1));if(!cart[k])delete cart[k];token=crypto.randomUUID()}
 if(a==='cat')cat=k
@@ -101,6 +137,7 @@ render()})
 document.oninput=e=>{e.target.form?.classList.add('dirty');if(e.target.name==='tip')$('#total').textContent='Total '+br(sum()+Math.round(+e.target.value*100))}
 document.onchange=e=>{if(e.target.name==='photo'&&e.target.files.length)run(async()=>{const el=$('#picture');el.textContent='';const src=await photo(e.target.files[0]);el.innerHTML='<img width="210" alt="Prévia da foto" src="'+src+'">' });if(e.target.id==='file')run(async()=>{preview=null;$('#preview').textContent='Lendo…';try{preview=await readSheet(e.target.files[0]);let n=preview.filter(p=>s.products.some(x=>x.sku===p.sku)).length;$('#preview').innerHTML='<p>'+n+' atualizações e '+(preview.length-n)+' inclusões</p>'+preview.map(p=>esc(p.sku)+' · '+esc(p.name)+' · '+br(unit(p))).join('<br>')+'<br>'+btn('Confirmar importação','import','','primary')}catch(err){$('#preview').textContent=err.message}})}
 document.onsubmit=e=>{e.preventDefault();run(async()=>{let f=e.target,{act:a,key:k}=f.dataset,d=Object.fromEntries(new FormData(f))
+if(['register','profile'].includes(a))d.consent=d.consent==='yes'
 if(a==='buy'){d.tip=Math.round(+d.tip*100);Object.assign(d,{total:sum()+d.tip,token,cart})}
 if(a==='receive'){d.value=Math.round(+d.value*100);d.paid=s.orders.find(o=>o.ticket===k).paid}
 if(a==='banner'){
@@ -108,10 +145,12 @@ if(a==='banner'){
  for(const key of ['start','end'])d[key]=d[key]?new Date(d[key]).getTime():null
 }
 if(a==='product'){let file=d.photo;delete d.photo;if(file.size)d.photo=await photo(file);else if(d.remove==='remove')d.photo='';d={rows:[{...d,price:Math.round(+d.price*100),off:+d.off,active:d.active==='sim'}]};a='products'}
-let v=await call(a,{...d,ticket:k,id:k});if(v.role)page=v.role==='cliente'?(chosen().length?'Carrinho':'Cardápio'):'Pedidos'
+let v=await call(a,{...d,ticket:k,id:k});if(a==='newCode'){f.reset();window.prompt('Guarde o código em local seguro. Ele só aparece agora.',v.code);return}
+if(['recover','changePassword'].includes(a)){page='Entrar';cart={};token=crypto.randomUUID();await refresh();toast('Senha alterada. Entre de novo.');return}
+if(v.role&&a!=='profile')page=v.role==='cliente'?(chosen().length?'Carrinho':'Cardápio'):'Pedidos'
 if(v.ticket){page='Pedidos';cart={};token=crypto.randomUUID()}
 if(a==='banner')editingBanner=''
 if(a==='products')edit=''
-await refresh();if(a==='banner'){$('#campaign').scrollIntoView();toast('Banner salvo');return}toast(v.ticket?'Pedido '+v.ticket+' confirmado':'Tudo certo');scrollTo(0,0)})}
+await refresh();if(a==='employeeCreate'){$('#staff').scrollIntoView();toast('Acesso criado');return}if(a==='banner'){$('#campaign').scrollIntoView();toast('Banner salvo');return}toast(v.ticket?'Pedido '+v.ticket+' confirmado':'Tudo certo');scrollTo(0,0)})}
 run(()=>refresh());setInterval(()=>{if(!paused&&$('section')){slide++;$('section').innerHTML=banner()}},7000)
 setInterval(()=>{if(!busy&&(s.role||page==='Cardápio'))refresh(true).catch(()=>toast('Sem conexão. Tentando novamente…'))},4000)

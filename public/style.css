@@ -33,3 +33,6 @@ nav{border-radius:13px;box-shadow:0 2px 20px #11254120}nav .on{background:#e9eff
 .progress .done{border-color:var(--blue);color:var(--ink)}
 .progress .current{border-color:var(--gold);color:var(--blue);font-weight:700}
 @media(max-width:470px){.progress{display:grid;gap:1px}.progress li{border:0;border-left:3px solid #e1e6ed;padding:3px 10px;display:flex;justify-content:space-between}}
+main>details{max-width:600px;padding:15px 0;border-bottom:1px solid #d3dce3}
+summary{cursor:pointer;font-weight:650;color:var(--blue)}
+main>details[open]>summary{margin-bottom:12px}

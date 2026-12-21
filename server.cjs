@@ -7,26 +7,17 @@ const get=sql=>db.prepare(sql)
 if(!get('SELECT * FROM state').get())get('INSERT INTO state VALUES(1,?)').run(JSON.stringify({
 places:{C:'Churrasqueira',B:'Bar',P:'Piscina'},counters:{},staff:['Ana','Carlos','Fernanda'],messages:[],banners:['Pausa para um lanche|Escolha onde receber e acompanhe o preparo.','Suco de laranja com 10% de desconto|Feito na hora • 300 ml'],products:[
 ['LAN-001','Misto quente','Lanches',1250,0,'Pão tostado, queijo e presunto','🥪'],['BEB-001','Suco de laranja','Sucos',1000,10,'Laranja espremida na hora • 300 ml','🍊'],['POR-001','Batata frita','Porções',2800,0,'Crocante com sal • 400 g','🍟'],['LAN-002','X-salada','Lanches',2350,0,'Hambúrguer, queijo, alface e tomate','🍔'],['BEB-002','Água mineral','Bebidas',400,0,'Sem gás • 500 ml','💧'],['LAN-003','Pão de queijo','Lanches',650,0,'Porção individual','🧀']].map(([sku,name,cat,price,off,desc,icon])=>({sku,name,cat,price,off,desc,icon,active:true}))}))
-const sessions=new Map(), pin=process.env.CLUBE_PIN||crypto.randomInt(100000,999999).toString(),team=process.env.EQUIPE_PIN||crypto.randomInt(100000,999999).toString()
+const accounts=require('./accounts.cjs')(db)
 const check=(v,m='Operação inválida')=>{if(!v)throw Error(m)},str=(x,n=90)=>{check(typeof x==='string'&&x.trim()&&x.length<=n,'Confira os campos');return x.trim()},money=x=>Number.isInteger(x)&&x>=0&&x<=1000000
-const hash=(p,s)=>crypto.scryptSync(p,s,32).toString('hex')
 const stages=['Confirmado','Em preparo','Pronto','Em entrega','Entregue','Cancelado']
 function api(req,res,b){
-const sid=req.headers.cookie?.match(/(?:^|; )sid=([a-f0-9]+)/)?.[1],ses=sessions.get(sid),role=ses?.until>Date.now()?ses.role:'',uid=role?ses?.uid:undefined,admin=role==='moderador',worker=admin||role==='equipe',a=b.action
-function login(role,uid){sessions.delete(sid);let key=crypto.randomBytes(32).toString('hex');sessions.set(key,{role,uid,until:Date.now()+8*3600000});res.setHeader('Set-Cookie','sid='+key+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800');return {role}}
-if(a==='logout'){sessions.delete(sid);return {}}
-if(a==='staff'){check(b.pin===pin||b.pin===team,'Código inválido');return login(b.pin===pin?'moderador':'equipe')}
-if(a==='register'||a==='login'){
-let email=str(b.email).toLowerCase(),pass=str(b.pass,128);check(/^.+@.+\..+$/.test(email)&&pass.length>=8,'Verifique e-mail e senha de 8 caracteres ou mais')
-let u=get('SELECT * FROM users WHERE email=?').get(email)
-if(a==='register'){
-check(!u,'E-mail já cadastrado');let salt=crypto.randomUUID(),data={name:str(b.name),nick:str(b.nick),credit:false}
-return login('cliente',Number(get('INSERT INTO users(email,hash,data) VALUES(?,?,?)').run(email,salt+':'+hash(pass,salt),JSON.stringify(data)).lastInsertRowid))}
-check(u&&hash(pass,u.hash.split(':')[0])===u.hash.split(':')[1],'Credenciais inválidas');return login('cliente',u.id)}
+const handled=accounts.handle(req,res,b)
+if(handled!==null)return handled
+const session=accounts.state(req),{role,uid}=session,admin=role==='moderador',worker=admin||role==='equipe',a=b.action
 let s=JSON.parse(get('SELECT data FROM state').get().data),products=s.products,users=get('SELECT id,email,data FROM users').all().map(u=>({id:u.id,email:u.email,...JSON.parse(u.data)})),me=users.find(u=>u.id===uid)
 if(a==='state'){
 let orders=role?get('SELECT data FROM orders ORDER BY id DESC').all().map(x=>JSON.parse(x.data)).filter(o=>worker||o.uid===uid):[]
-return {...s,...require('./banners.cjs').display(s,admin),stages,orders,role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
+return {...s,...accounts.extras(session),...require('./banners.cjs').display(s,admin),stages,orders:worker?orders:orders.map(o=>({...o,history:o.history?.map(({stage,time})=>({stage,time}))})),role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
 check(role,'Entre na conta')
 let result={}
 if(a==='buy'){
@@ -49,7 +40,7 @@ else if(a==='receive'){check(admin&&money(b.value)&&b.value>0&&o.paid+b.value<=o
 else {check(admin&&o.stage<3&&!o.paid,'Confira a entrega e os recebimentos antes de cancelar');o.stage=5}
 if(a==='next'||a==='cancel'){
 o.history??=[{stage:0,time:o.date}]
-o.history.push({stage:o.stage,time:Date.now()})
+o.history.push({stage:o.stage,time:Date.now(),operatorId:session.employee||null})
 }
 get('UPDATE orders SET data=? WHERE ticket=?').run(JSON.stringify(o),o.ticket)
 }else if(a==='message'){check(me);s.messages.unshift({id:crypto.randomUUID(),uid,nick:me.nick,text:str(b.text,1000),kind:b.kind==='Sugestão'?'Sugestão':'Reclamação'})}
@@ -78,4 +69,4 @@ let raw='';req.setEncoding('utf8');for await(let part of req){raw+=part;check(ra
 db.exec('BEGIN IMMEDIATE');try{let out=api(req,res,JSON.parse(raw));db.exec('COMMIT');res.end(JSON.stringify(out))}catch(e){db.exec('ROLLBACK');throw e}
 }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}})
 module.exports=server
-if(require.main===module)server.listen(Number(process.env.PORT||3877),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'  |  Moderador: '+pin+'  |  Equipe: '+team))
+if(require.main===module)server.listen(Number(process.env.PORT||3877),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'  |  Moderador: '+accounts.moderator))
