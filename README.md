@@ -85,3 +85,7 @@ A pasta mobile contém o código experimental do cliente em React Native com Exp
 Use ambiente de desenvolvimento compatível com Expo SDK 53. Mantenha o servidor local em execução. O app aponta para 127.0.0.1 na porta 3877. Em emulador Android com ADB execute adb reverse tcp:3877 tcp:3877 antes de abrir. Para o simulador iOS, execute o servidor no mesmo Mac. Celular fora desse ambiente não acessa diretamente o servidor do PC. Não há APK ou IPA incluído.
 
 O fluxo HTTP foi testado com clientes Node. Sessão por cookie e funcionamento no Android físico ainda precisam de validação. A versão web é a referência disponível para demonstração. Apenas dados fictícios.
+
+## Pagamentos opcionais
+
+Consulte [PAGAMENTOS.md](PAGAMENTOS.md) para configurar o gateway da empresa e habilitar os métodos no painel do moderador.

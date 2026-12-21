@@ -4,7 +4,7 @@ process.env.TEST_DB=':memory:'
 process.env.CLUBE_PIN=crypto.randomUUID()
 let proof,worker
 const provider={
- methods:['Pix'],scope:'unit-test',validUrl:u=>u==='https://example.invalid/pay',
+ mode:'live',async check(){return ['Pix']},scope:'unit-test',validUrl:u=>u==='https://example.invalid/pay',
  async create(ref,draft){
   assert.equal(draft.total,2100)
   proof={ref,remote:'test-1',currency:'BRL',amount:2100,status:'paid'}
@@ -13,7 +13,7 @@ const provider={
  async query(){return proof}
 }
 require('./payment-provider.cjs')
-require.cache[require.resolve('./payment-provider.cjs')].exports=provider
+require.cache[require.resolve('./payment-provider.cjs')].exports=()=>provider
 const factory=require('./payments.cjs')
 require.cache[require.resolve('./payments.cjs')].exports=(...args)=>worker=factory(...args)
 const server=require('./server.cjs')
@@ -27,11 +27,23 @@ function client(){let cookie='';return async(action,data={},fail=false)=>{let r=
  await admin('staff',{pin:process.env.CLUBE_PIN})
  const order={pay:'Pix',token:crypto.randomUUID(),cart:{'BEB-001':2},tip:300,person:'Ana',place:'C',total:2100,paid:2100}
  await phone('buy',{...order,total:2000},true)
+ assert.equal((await phone('state')).gateway,undefined)
+ await phone('gatewayProbe',{},true)
+ await phone('gatewaySave',{revision:0,methods:['Pix']},true)
+ await admin('gatewaySave',{revision:0,methods:['Pix']},true)
+ await admin('gatewayProbe')
+ await admin('gatewaySave',{revision:0,methods:['Cartao']},true)
+ await admin('gatewaySave',{revision:0,methods:['Pix']})
+ await admin('gatewaySave',{revision:0,methods:[]},true)
+ await phone('buy',{...order,total:2000},true)
  const result=await phone('buy',order)
  assert.ok(result.checkout)
  assert.equal(result.ticket,undefined)
  assert.equal((await phone('buy',order)).checkout,result.checkout)
  await worker.tick()
+ await admin('gatewaySave',{revision:1,methods:[]})
+ assert.deepEqual((await phone('state')).online,[])
+ await phone('buy',{...order,token:crypto.randomUUID()},true)
  const waiting=await admin('state')
  assert.equal(waiting.orders.length,0)
  assert.equal(waiting.previews.length,0)

@@ -20,7 +20,10 @@ function issue(s,draft,token,paid){
  notifications.record(o,s.places)
  return ticket
 }
-const provider=require('./payment-provider.cjs')
+let provider=null
+try{provider=require('./payment-provider.cjs')(process.env.TEST_DB?{}:process.env)}
+catch{console.error('Gateway desativado. Confira as variaveis GATEWAY no servidor.')}
+const gateway=require('./gateway-controls.cjs')(db,provider)
 const payments=require('./payments.cjs')(db,provider,issue,()=>{
  for(const notify of watchers)notify()
 })
@@ -31,7 +34,7 @@ const session=accounts.state(req),{role,uid}=session,admin=role==='moderador',wo
 let s=JSON.parse(get('SELECT data FROM state').get().data),products=s.products,users=get('SELECT id,email,data FROM users').all().map(u=>({id:u.id,email:u.email,...JSON.parse(u.data)})),me=users.find(u=>u.id===uid)
 if(a==='state'){
 let orders=role?get('SELECT data FROM orders ORDER BY id DESC').all().map(x=>JSON.parse(x.data)).filter(o=>worker||o.uid===uid):[]
-return {...s,online:provider?.methods||[],checkouts:payments.list(me?.id,admin),previews:admin?notifications.recent():undefined,...accounts.extras(session),...require('./banners.cjs').display(s,admin),stages,orders:worker?orders:orders.map(o=>({...o,history:o.history?.map(({stage,time})=>({stage,time}))})),role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
+return {...s,online:gateway.enabled(),gateway:admin?gateway.info():undefined,checkouts:payments.list(me?.id,admin),previews:admin?notifications.recent():undefined,...accounts.extras(session),...require('./banners.cjs').display(s,admin),stages,orders:worker?orders:orders.map(o=>({...o,history:o.history?.map(({stage,time})=>({stage,time}))})),role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
 check(role,'Entre na conta')
 let result={}
 if(a==='buy'){
@@ -40,7 +43,7 @@ let old=get('SELECT data FROM orders WHERE token=?').get(b.token)
 if(old){let o=JSON.parse(old.data);check(o.uid===uid);return {ticket:o.ticket}}
 const previous=payments.existing(uid,b.token)
 if(previous)return previous
-const online=provider?.methods.includes(b.pay)
+const online=gateway.enabled().includes(b.pay)
 check(online||b.pay==='Presencial'||b.pay==='Fiado'&&me.credit,'Pagamento indisponível')
 check(money(b.tip)&&(!b.tip||s.staff.includes(b.person)))
 let items=Object.entries(b.cart).map(([sku,q])=>{let p=products.find(p=>p.sku===sku&&p.active);check(p&&Number.isInteger(q)&&q>0&&q<=50,'Item indisponível ou quantidade inválida');return {sku,name:p.name,q,unit:Math.round(p.price*(100-p.off)/100)}})
@@ -63,6 +66,8 @@ get('UPDATE orders SET data=? WHERE ticket=?').run(JSON.stringify(o),o.ticket)
 }else if(a==='message'){check(me);s.messages.unshift({id:crypto.randomUUID(),uid,nick:me.nick,text:str(b.text,1000),kind:b.kind==='Sugestão'?'Sugestão':'Reclamação'})}
 else{
 check(admin,'Acesso restrito')
+if(a==='gatewaySave')return gateway.update(b)
+if(a==='gatewayProbe')return {}
 if(a==='export')return {xlsx:require('./export.cjs')(products).toString('base64')}
 else if(a==='reply'){let m=s.messages.find(m=>m.id===b.id);check(m);m.reply=str(b.text,1000)}
 else if(a==='credit'){let u=users.find(u=>u.id===b.id);check(u);u.credit=!!b.credit;get('UPDATE users SET data=? WHERE id=?').run(JSON.stringify(u),u.id)}
@@ -110,6 +115,10 @@ check(req.method==='POST'&&req.url==='/api'&&/^application\/json(?:;\s*charset=u
 let raw='';req.setEncoding('utf8');for await(let part of req){raw+=part;check(raw.length<3000000)}
 const body=JSON.parse(raw)
 if(req.localClientOnly){check(require('./lan.cjs').apiActions.has(body.action));check(!['moderador','equipe'].includes(accounts.state(req).role))}
+if(body.action==='gatewayProbe'){
+ check(accounts.state(req).role==='moderador'&&!req.localClientOnly,'Acesso restrito')
+ await gateway.probe()
+}
 let result
 db.exec('BEGIN IMMEDIATE')
 try{result=api(req,res,body);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}

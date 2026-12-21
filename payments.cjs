@@ -30,7 +30,7 @@ function payments(db,provider,issue,notify,now=Date.now){
    .all(uid||0,Number(admin)).map(r=>{
     const {total,pay,origin}=JSON.parse(r.draft)
     return {ref:r.ref,created:r.created,status:r.status,total,pay,origin,
-      url:!admin&&provider&&r.scope===scope&&r.status==='pending'?r.url:undefined}
+      url:!admin&&provider&&r.scope===scope&&r.status==='pending'&&provider.validUrl(r.url)?r.url:undefined}
    })
  }
  function settle(row,proof){
@@ -72,6 +72,7 @@ function payments(db,provider,issue,notify,now=Date.now){
    }
    sql("UPDATE checkout SET due=? WHERE ref=?").run(now()+6000,row.ref)
    const proof=await provider.query(row.remote,row.ref)
+   if(proof.ref!==row.ref||proof.remote!==row.remote){sql("UPDATE checkout SET status='review',url=NULL WHERE ref=? AND status='pending'").run(row.ref);return}
    if(proof.status==='paid')settle(row,proof)
    else if(['expired','failed','review'].includes(proof.status))
     sql("UPDATE checkout SET status=?,url=NULL WHERE ref=? AND status='pending'").run(proof.status,row.ref)

@@ -12,7 +12,7 @@ function qty(p){return cart[p.sku]?`<div>${btn('−','sub',p.sku)} <b>${cart[p.s
 const chosen=()=>s.products.filter(p=>cart[p.sku]),sum=()=>chosen().reduce((a,p)=>a+unit(p)*cart[p.sku],0)
 function menu(){return `<section>${banner()}</section><h2>Cardápio</h2><div class="chips">${[...new Set(['Todos',...s.products.map(p=>p.cat)])].map(t=>btn(t,'cat',t,t===cat?'on':'')).join('')}</div><div class="grid">${s.products.filter(p=>cat==='Todos'||p.cat===cat).map(p=>`<article>${p.photo?'<div class="pic">'+'<img alt="" src="'+p.photo+'">'+'</div>':' '}<div>${p.off?'<span class="tag">−'+p.off+'%</span>':''}<h3>${esc(p.name)}</h3><small>${esc(p.desc)}</small></div><div class="row"><div>${p.off?'<del>'+br(p.price)+'</del><br>':''}<b>${br(unit(p))}</b></div>${qty(p)}</div></article>`).join('')}</div>`}
 function checkout(){if(!chosen().length)return '<p>Seu carrinho está vazio.</p>'+btn('Ver cardápio','go','Cardápio')
-return chosen().map(p=>`<article class="row"><b>${esc(p.name)} • ${br(unit(p)*cart[p.sku])}</b>${qty(p)}</article>`).join('')+(s.me?form('buy',select('Onde quer receber?','place',s.places)+select('Pagamento','pay',Object.fromEntries(['Presencial',...(s.me.credit?['Fiado']:[]),...(s.online||[])].map(k=>[k,k])))+'<details><summary>Adicionar gorjeta</summary>'+select('Atendente','person',Object.fromEntries(s.staff.map(n=>[n,n])))+field('Valor da gorjeta (R$)','tip',0,'number','min="0" step="0.01"')+'</details><strong id="total">Total '+br(sum())+'</strong>','Confirmar pedido'):btn('Entrar para finalizar','account','','primary'))}
+return chosen().map(p=>`<article class="row"><b>${esc(p.name)} • ${br(unit(p)*cart[p.sku])}</b>${qty(p)}</article>`).join('')+(s.me?form('buy',select('Onde quer receber?','place',s.places)+select('Pagamento','pay',Object.fromEntries(['Presencial',...(s.me.credit?['Fiado']:[]),...(s.online||[])].map(k=>[k,k==='Cartao'?'Cartão':k])))+'<details><summary>Adicionar gorjeta</summary>'+select('Atendente','person',Object.fromEntries(s.staff.map(n=>[n,n])))+field('Valor da gorjeta (R$)','tip',0,'number','min="0" step="0.01"')+'</details><strong id="total">Total '+br(sum())+'</strong>','Confirmar pedido'):btn('Entrar para finalizar','account','','primary'))}
 function progress(o){
  const events=o.history||[{stage:0,time:o.date}]
  const time=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
@@ -68,8 +68,22 @@ function notificationsPanel(){
  return '<details><summary>Notificações dos pedidos</summary><p>Últimos 20 avisos. A aceitação pela Meta ainda não confirma entrega ao cliente.</p>'+
  (s.previews.map(n=>'<article><strong>'+esc(n.channel)+' · '+esc(n.event)+'</strong><small>'+esc(({preview:'Prévia local',pending:'Na fila',sending:'Enviando',accepted:'Aceito pela Meta',failed:'Recusado',unknown:'Envio incerto',skipped:'Ignorado'})[n.status]||'Prévia local')+' · '+new Date(n.created).toLocaleString('pt-BR')+'</small><p>'+esc(n.message)+'</p></article>').join('')||'<p>Sem prévias.</p>')+'</details>'
 }
+function gatewayPanel(){
+ const g=s.gateway
+ if(!g)return ''
+ const active=g.methods.map(x=>x==='Cartao'?'Cartão':x).join(' e ')
+ const state=active?'Ativo · '+active:'Pagamentos online desativados'
+ const title='<h2>Gateway de pagamento</h2><article><strong>'+esc(state)+'</strong>'
+ if(g.mode==='off')return title+'<p>Para começar, configure a integração no servidor da empresa. O pagamento presencial e o fiado autorizado continuam disponíveis.</p></article>'
+ const disable=active?btn('Desativar novas cobranças','gatewayOff'):''
+ const notice=g.blocked?'<p>Há pagamentos de outra conta aguardando conferência. Restaure a configuração anterior antes de trocar de conta.</p>':''
+ const options=g.verified.map(m=>'<label><input type="checkbox" name="'+esc(m)+'" '+(g.methods.includes(m)?'checked':'')+'> '+(m==='Pix'?'Pix':'Cartão')+'</label>').join('')
+ const controls=g.mode==='live'&&!g.blocked&&options?form('gatewaySave',options,'Salvar formas de pagamento'):''
+ return title+'<p>'+esc(g.origin)+' · '+(g.mode==='live'?'Produção':'Homologação')+'</p>'+notice+
+ btn('Verificar conexão','gatewayProbe')+disable+(options?'<p>Conexão verificada. Disponível para configurar por cinco minutos.</p>':'')+controls+'</article>'
+}
 function manage(){let valid=s.orders.filter(o=>o.stage!==5)
-return notificationsPanel()+'<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
+return gatewayPanel()+notificationsPanel()+'<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
 function details(p={}){
  return field('Nome completo','name',p.name)+field('Apelido no clube','nick',p.nick)+
  (p.end?'<small>CPF •••.•••.•••-'+esc(p.end)+'</small>':field('CPF de teste','cpf','','text','required maxlength="14" inputmode="numeric"')+'<small>Somente os dois últimos dígitos serão guardados.</small>')+
@@ -138,6 +152,8 @@ if(poll&&page==='Cardápio'&&v.role===s.role){
 if(!poll||v.role!==s.role||(page==='Pedidos'||page==='Canal')&&!$('form:focus-within')&&!$('form.dirty')&&JSON.stringify(v)!==JSON.stringify(s)){s=v;render()}}
 async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){toast(e.message)}finally{busy=false}}
 document.onclick=e=>e.target.closest("[data-do]")&&run(async()=>{let b=e.target.closest('[data-do]');if(!b)return;let {do:a,key:k}=b.dataset
+if(a==='gatewayProbe'){await call(a);await refresh();toast('Conexão verificada');return}
+if(a==='gatewayOff'){if(confirm('Desativar novas cobranças? As cobranças já abertas continuarão em acompanhamento.')){await call('gatewaySave',{revision:s.gateway.revision,methods:[]});await refresh()}return}
 if(a==='go'){go(k);await refresh();return}
 if(a==='employeeToggle'){
  const emp=s.employees.find(e=>e.id===+k)
@@ -163,6 +179,12 @@ render()})
 document.oninput=e=>{e.target.form?.classList.add('dirty');if(e.target.name==='tip')$('#total').textContent='Total '+br(sum()+Math.round(+e.target.value*100))}
 document.onchange=e=>{if(e.target.name==='photo'&&e.target.files.length)run(async()=>{const el=$('#picture');el.textContent='';const src=await photo(e.target.files[0]);el.innerHTML='<img width="210" alt="Prévia da foto" src="'+src+'">' });if(e.target.id==='file')run(async()=>{preview=null;$('#preview').textContent='Lendo…';try{preview=await readSheet(e.target.files[0]);let n=preview.filter(p=>s.products.some(x=>x.sku===p.sku)).length;$('#preview').innerHTML='<p>'+n+' atualizações e '+(preview.length-n)+' inclusões</p>'+preview.map(p=>esc(p.sku)+' · '+esc(p.name)+' · '+br(unit(p))).join('<br>')+'<br>'+btn('Confirmar importação','import','','primary')}catch(err){$('#preview').textContent=err.message}})}
 document.onsubmit=e=>{e.preventDefault();run(async()=>{let f=e.target,{act:a,key:k}=f.dataset,d=Object.fromEntries(new FormData(f))
+if(a==='gatewaySave'){
+ const methods=['Pix','Cartao'].filter(m=>d[m]==='on')
+ if(!methods.length)return toast('Selecione uma opção ou use Desativar novas cobranças.')
+ if(!confirm('Habilitar pagamentos reais em '+s.gateway.origin+'?'))return
+ await call(a,{methods,revision:s.gateway.revision});await refresh();toast('Pagamento atualizado');return
+}
 if(['register','profile'].includes(a))d.consent=d.consent==='yes'
 if(a==='buy'){d.tip=Math.round(+d.tip*100);Object.assign(d,{total:sum()+d.tip,token,cart})}
 if(a==='receive'){d.value=Math.round(+d.value*100);d.paid=s.orders.find(o=>o.ticket===k).paid}

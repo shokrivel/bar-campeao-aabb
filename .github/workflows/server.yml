@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --check public/app.js && node test.cjs && node payments.test.cjs && node checkout.test.cjs && node whatsapp.test.cjs && node backup.test.cjs && node usb.test.cjs && node http.test.cjs
+      - run: node --check public/app.js && node test.cjs && node gateway.test.cjs && node payments.test.cjs && node checkout.test.cjs && node whatsapp.test.cjs && node backup.test.cjs && node usb.test.cjs && node http.test.cjs
       - run: node excel.test.cjs
       - name: Exercise HTTPS with two clients and ephemeral test keys
         run: |
