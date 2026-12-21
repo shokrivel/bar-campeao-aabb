@@ -8,6 +8,7 @@ if(!get('SELECT * FROM state').get())get('INSERT INTO state VALUES(1,?)').run(JS
 places:{C:'Churrasqueira',B:'Bar',P:'Piscina'},counters:{},staff:['Ana','Carlos','Fernanda'],messages:[],banners:['Pausa para um lanche|Escolha onde receber e acompanhe o preparo.','Suco de laranja com 10% de desconto|Feito na hora • 300 ml'],products:[
 ['LAN-001','Misto quente','Lanches',1250,0,'Pão tostado, queijo e presunto','🥪'],['BEB-001','Suco de laranja','Sucos',1000,10,'Laranja espremida na hora • 300 ml','🍊'],['POR-001','Batata frita','Porções',2800,0,'Crocante com sal • 400 g','🍟'],['LAN-002','X-salada','Lanches',2350,0,'Hambúrguer, queijo, alface e tomate','🍔'],['BEB-002','Água mineral','Bebidas',400,0,'Sem gás • 500 ml','💧'],['LAN-003','Pão de queijo','Lanches',650,0,'Porção individual','🧀']].map(([sku,name,cat,price,off,desc,icon])=>({sku,name,cat,price,off,desc,icon,active:true}))}))
 const accounts=require('./accounts.cjs')(db)
+const notifications=require('./integrations.cjs').previews(db)
 const check=(v,m='Operação inválida')=>{if(!v)throw Error(m)},str=(x,n=90)=>{check(typeof x==='string'&&x.trim()&&x.length<=n,'Confira os campos');return x.trim()},money=x=>Number.isInteger(x)&&x>=0&&x<=1000000
 const stages=['Confirmado','Em preparo','Pronto','Em entrega','Entregue','Cancelado']
 function api(req,res,b){
@@ -17,7 +18,7 @@ const session=accounts.state(req),{role,uid}=session,admin=role==='moderador',wo
 let s=JSON.parse(get('SELECT data FROM state').get().data),products=s.products,users=get('SELECT id,email,data FROM users').all().map(u=>({id:u.id,email:u.email,...JSON.parse(u.data)})),me=users.find(u=>u.id===uid)
 if(a==='state'){
 let orders=role?get('SELECT data FROM orders ORDER BY id DESC').all().map(x=>JSON.parse(x.data)).filter(o=>worker||o.uid===uid):[]
-return {...s,...accounts.extras(session),...require('./banners.cjs').display(s,admin),stages,orders:worker?orders:orders.map(o=>({...o,history:o.history?.map(({stage,time})=>({stage,time}))})),role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
+return {...s,previews:admin?notifications.recent():undefined,...accounts.extras(session),...require('./banners.cjs').display(s,admin),stages,orders:worker?orders:orders.map(o=>({...o,history:o.history?.map(({stage,time})=>({stage,time}))})),role,me,counters:undefined,users:admin?users:[],products:admin?products:products.filter(p=>p.active),messages:s.messages.filter(m=>admin||role==='cliente'&&m.uid===uid)}}
 check(role,'Entre na conta')
 let result={}
 if(a==='buy'){
@@ -31,13 +32,14 @@ let total=items.reduce((v,i)=>v+i.q*i.unit,b.tip);check(items.length&&total===b.
 let ticket=b.place+(s.counters[b.place]=(s.counters[b.place]||0)+1)
 let o={ticket,uid,nick:me.nick,items,total,tip:b.tip,person:b.tip?b.person:'',pay:b.pay,paid:0,origin:b.place,place:b.place,notes:[],date:Date.now(),stage:0}
 o.history=[{stage:0,time:o.date}]
-get('INSERT INTO orders(ticket,token,data) VALUES(?,?,?)').run(ticket,b.token,JSON.stringify(o));result.ticket=ticket
+get('INSERT INTO orders(ticket,token,data) VALUES(?,?,?)').run(ticket,b.token,JSON.stringify(o));notifications.record(o,s.places);result.ticket=ticket
 }else if(['next','move','cancel','receive'].includes(a)){
 let o=JSON.parse(get('SELECT data FROM orders WHERE ticket=?').get(b.ticket)?.data||'null');check(o&&o.stage!==5)
 if(a==='move'){check(o.uid===uid&&me&&o.stage<=2&&/^[A-Z]$/.test(b.place)&&s.places[b.place]&&b.place!==o.place,'Alteração indisponível');o.notes.push(new Date().toLocaleTimeString('pt-BR')+' • '+s.places[o.place]+' → '+s.places[b.place]);o.place=b.place}
 else if(a==='next'){check(worker&&o.stage===b.stage&&o.stage<4,'Atualize o pedido');o.stage++}
 else if(a==='receive'){check(admin&&money(b.value)&&b.value>0&&o.paid+b.value<=o.total&&b.paid===o.paid);o.paid+=b.value}
 else {check(admin&&o.stage<3&&!o.paid,'Confira a entrega e os recebimentos antes de cancelar');o.stage=5}
+if(a==='next')notifications.record(o,s.places)
 if(a==='next'||a==='cancel'){
 o.history??=[{stage:0,time:o.date}]
 o.history.push({stage:o.stage,time:Date.now(),operatorId:session.employee||null})

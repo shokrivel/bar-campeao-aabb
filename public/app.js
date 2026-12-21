@@ -60,8 +60,12 @@ async function photo(file){
   return c.toDataURL('image/jpeg',.82)
  }finally{img.close()}
 }
+function notificationsPanel(){
+ return '<details><summary>Prévias de notificações</summary><p>Simulação local dos últimos 20 avisos. Nenhuma mensagem foi enviada.</p>'+
+ (s.previews.map(n=>'<article><strong>'+esc(n.channel)+' · '+esc(n.event)+'</strong><small>'+new Date(n.created).toLocaleString('pt-BR')+'</small><p>'+esc(n.message)+'</p></article>').join('')||'<p>Sem prévias.</p>')+'</details>'
+}
 function manage(){let valid=s.orders.filter(o=>o.stage!==5)
-return '<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
+return notificationsPanel()+'<h2>Caixa acumulado</h2><article>Recebido '+br(valid.reduce((v,o)=>v+o.paid,0))+' • Pendente '+br(valid.reduce((v,o)=>v+o.total-o.paid,0))+'<p>Gorjetas registradas</p>'+s.staff.map(n=>esc(n)+' • '+br(valid.filter(o=>o.person===n).reduce((v,o)=>v+o.tip,0))).join('<br>')+'</article><h2>Clientes e fiado</h2>'+s.users.map(u=>'<article class="row"><div>'+esc(u.nick)+' • '+esc(u.email)+'<small>Fiado em aberto '+br(valid.filter(o=>o.uid===u.id&&o.pay==='Fiado').reduce((v,o)=>v+o.total-o.paid,0))+'</small></div>'+btn(u.credit?'Revogar fiado':'Liberar fiado','credit',u.id)+'</article>').join('')+form('place',field('Inicial livre','code')+field('Local de entrega','name'),'Adicionar local')+form('person',field('Nome do atendente','name'),'Adicionar atendente')+campaigns()+employees()}
 function details(p={}){
  return field('Nome completo','name',p.name)+field('Apelido no clube','nick',p.nick)+
  (p.end?'<small>CPF •••.•••.•••-'+esc(p.end)+'</small>':field('CPF de teste','cpf','','text','required maxlength="14" inputmode="numeric"')+'<small>Somente os dois últimos dígitos serão guardados.</small>')+
