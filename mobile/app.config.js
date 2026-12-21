@@ -10,7 +10,7 @@ module.exports = ({config}) => {
     plugins: [...(config.plugins||[]),...(usb?['./withUsb.js']:[])],
     name: usb ? 'Bar Campeão Teste' : demo ? 'Bar Campeão Demo' : config.name,
     icon: './logo.png',
-    android: {...config.android,versionCode:9,package:config.android.package+(usb?'.usb':demo?'.demo':'')},
-    ios: {...config.ios,buildNumber:'9',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
+    android: {...config.android,versionCode:11,package:config.android.package+(usb?'.usb':demo?'.demo':'')},
+    ios: {...config.ios,buildNumber:'11',bundleIdentifier:config.ios.bundleIdentifier+(demo?'.demo':'')}
   }
 }

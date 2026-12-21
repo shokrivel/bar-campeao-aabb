@@ -1,6 +1,6 @@
 import './global.css';
 import React,{useState,useEffect,useRef} from 'react';
-import {Text,View,Pressable,ScrollView,TextInput,Alert,Vibration,AppState,StatusBar} from 'react-native';
+import {Text,View,Pressable,ScrollView,TextInput,Alert,Vibration,Linking,AppState,StatusBar} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {randomUUID} from 'expo-crypto';
@@ -79,7 +79,8 @@ export default function App(){
     lock.current=true;++seq.current;
     try{
       const response=await api(action,data);
-      if(usb&&action==='buy')Alert.alert('Pedido confirmado',response.ticket+' · '+s.places[data.place]);
+      if(action==='buy'&&response.checkout&&!response.ticket)Alert.alert('Pagamento pendente','Abra o pagamento em Meus pedidos. A senha será gerada após a confirmação.');
+      else if(usb&&action==='buy')Alert.alert('Pedido confirmado',response.ticket+' · '+s.places[data.place]);
       if(action==='newCode'){setRecovery(response.code);write(f=>({...f,current:'',pass:''}));return}
       setRecovery('');setReset(false);toggle(false);
       if(['recover','changePassword'].includes(action))Alert.alert('Senha alterada','Entre de novo.');
@@ -202,14 +203,15 @@ export default function App(){
           <Text className="mt-5 font-bold text-ink">Local de entrega</Text>
           <Choices options={s.places} choose={locate} value={place}/>
           <Text className="mt-5 font-bold text-ink">Pagamento</Text>
-          <Choices options={dict(s.me?.credit?['Presencial','Fiado']:['Presencial'])} choose={method} value={pay}/>
+          <Choices options={dict(['Presencial',...(s.me?.credit?['Fiado']:[]),...(s.online||[])])} choose={method} value={pay}/>
           <Text className="mt-5 font-bold text-ink">Gorjeta</Text>
           <Choices options={dict(['Sem gorjeta',...s.staff])} choose={assign} value={person}/>
           {person!=='Sem gorjeta'&&input('tip','Valor em reais')}
           <Text className="my-5 text-xl font-bold text-ink">Total   {money(subtotal+tip)}</Text>
-          <Action primary title={offline?'Simular pedido':s.me?'Confirmar pedido':'Entrar para finalizar'} onPress={()=>{
+          <Action primary title={offline?'Simular pedido':s.me?(s.online?.includes(pay)?'Continuar para pagamento':'Confirmar pedido'):'Entrar para finalizar'} onPress={()=>{
             if(!s.me)return openAccount();
-            if(err)return Alert.alert('Sem conexão','Reconecte o celular antes de confirmar.');
+            if(!['Presencial',...(s.me.credit?['Fiado']:[]),...(s.online||[])].includes(pay))return Alert.alert('Escolha uma forma de pagamento disponível');
+              if(err)return Alert.alert('Sem conexão','Reconecte o celular antes de confirmar.');
             if(!Number.isFinite(tip)||tip<0)return Alert.alert('Revise a gorjeta');
             token.current??=randomUUID();
             run('buy',{cart:Object.fromEntries(items.map(p=>[p.sku,bag[p.sku]])),total:subtotal+tip,tip,person,place,pay,token:token.current},'Pedidos');
@@ -218,7 +220,13 @@ export default function App(){
       </>}
       {page==='Pedidos'&&s.me&&<>
         <Text className="my-4 text-2xl font-black text-ink">Meus pedidos</Text>
-        {!s.orders.length&&<Text>Nenhum pedido ainda.</Text>}
+        {(s.checkouts||[]).map(c=><View key={c.ref} className="mb-4 rounded-xl bg-white p-4">
+          <Text className="text-lg font-bold text-ink">{c.pay} · {money(c.total)}</Text>
+          <Text className="my-2 text-ink">{{queued:'Preparando pagamento',creating:'Preparando pagamento',pending:'Aguardando pagamento',review:'Em revisão. Consulte o atendimento antes de tentar novamente.',failed:'Pagamento recusado',expired:'Pagamento expirado'}[c.status]}</Text>
+          <Text selectable className="mb-2 text-xs text-slate-600">{c.ref}</Text>
+          {c.status==='pending'&&c.url?.startsWith('https://')&&<Action primary title="Abrir pagamento" onPress={()=>Linking.openURL(c.url).catch(()=>Alert.alert('Não foi possível abrir o pagamento'))}/>}
+        </View>)}
+        {!s.orders.length&&!s.checkouts?.length&&<Text>Nenhum pedido ainda.</Text>}
         {[...s.orders].sort((a,b)=>Number(a.stage>=4)-Number(b.stage>=4)).map(o=><View key={o.ticket} className="mb-4 rounded-xl bg-white p-4">
           <Text className="text-xl font-black text-ink">{o.ticket} · {s.stages[o.stage]}</Text>
           <Text className="my-2">{s.places[o.place]} · {money(o.total)}</Text>

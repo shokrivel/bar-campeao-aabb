@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bar Campeão - AABB",
     "slug": "bar-campeao-aabb",
-    "version": "0.9.0",
+    "version": "0.11.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
