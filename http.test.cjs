@@ -50,6 +50,19 @@ async function verify(){
  await phone('move',{...order,place:'C'},400)
  await kitchen('next',{...order,stage:3})
  assert.equal((await phone('state')).orders[0].stage,4)
+ const denied={...buy,pay:'Fiado',token:crypto.randomUUID()}
+ await phone('buy',denied,400)
+ const id=(await panel('state')).users[0].id
+ await kitchen('credit',{id,credit:true},400)
+ await panel('credit',{id,credit:true})
+ assert.equal((await phone('buy',denied)).ticket,'C2')
+ await panel('credit',{id,credit:false})
+ await phone('buy',{...denied,token:crypto.randomUUID()},400)
+ const batch=Array.from({length:20},(_,i)=>({...buy,place:i%2?'C':'B',token:crypto.randomUUID()}))
+ const responses=await Promise.all([...batch,...batch].map(b=>phone('buy',b)))
+ assert.deepEqual(responses.slice(0,20),responses.slice(20))
+ assert.deepEqual(new Set(responses.map(r=>r.ticket)),new Set(batch.map((b,i)=>b.place+(Math.floor(i/2)+(i%2?3:1)))))
+ assert.equal((await kitchen('state')).orders.length,22)
  console.log('HTTP OK: independent client, moderator and kitchen sessions; order C1 delivered at B')
 }
 server.listen(0,'127.0.0.1',()=>verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{server.closeAllConnections();server.close()}))

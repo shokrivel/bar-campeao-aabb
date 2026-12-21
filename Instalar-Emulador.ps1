@@ -51,10 +51,17 @@ if(!(Test-Path (Join-Path $tools 'latest'))){
 $emu=Join-Path $sdk 'emulator\emulator.exe'
 & $emu -version
 if($LASTEXITCODE -ne 0){throw 'O emulador nao iniciou.'}
+if(Test-Path "$HOME\.android\avd\Campeao.ini"){
+ $env:ANDROID_AVD_HOME="$HOME\.android\avd"
+ $env:ANDROID_USER_HOME="$HOME\.android"
+ if((& $emu -list-avds) -contains 'Campeao'){Write-Host 'Campeao ja instalado.';return}
+ throw 'Confira o perfil existente.'
+}
 & $emu -accel-check
 if($LASTEXITCODE -ne 0){throw 'Confira a virtualizacao e a Plataforma de Hipervisor do Windows.'}
+$dir=Join-Path $avd 'Campeao.avd'
 if(!(Test-Path -LiteralPath (Join-Path $avd 'Campeao.ini'))){
- 'no' | & (Join-Path $tools 'latest\bin\avdmanager.bat') create avd -n Campeao -p (Join-Path  'Campeao.avd') -k 'system-images;android-34;default;x86_64' -d pixel_5
+ 'no' | & (Join-Path $tools 'latest\bin\avdmanager.bat') create avd -n Campeao -p $dir -k 'system-images;android-34;default;x86_64' -d pixel_5
  if($LASTEXITCODE -ne 0){throw 'Nao foi possivel criar o dispositivo Campeao.'}
 }
 $dir=Join-Path $avd 'Campeao.avd'
