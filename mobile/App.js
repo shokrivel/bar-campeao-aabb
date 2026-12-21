@@ -1,11 +1,12 @@
 import './global.css';
 import React,{useState,useEffect,useRef} from 'react';
-import {Text,View,Pressable,ScrollView,TextInput,Alert,Vibration,StatusBar} from 'react-native';
+import {Text,View,Pressable,ScrollView,TextInput,Alert,Vibration,AppState,StatusBar} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {randomUUID} from 'expo-crypto';
 import logo from './logo';
 
+const {poll,newlyReady}=require('./sync');
 const offline=process.env.EXPO_PUBLIC_DEMO==='1';
 const demo=offline?require('./demo')():null;
 const usb=process.env.EXPO_PUBLIC_USB==='1';
@@ -51,18 +52,31 @@ export default function App(){
       const v=await api('state');
       if(id!==seq.current)return;
       if(!v.me&&last.current.signedIn){write({});setRecovery('');update({});method('Presencial');assign('Sem gorjeta');token.current=null}
-      for(const o of v.orders)if(v.me&&o.stage===2&&last.current[o.ticket]<2){
+      if(v.me)for(const o of newlyReady(last.current,v.orders)){
         Vibration.vibrate(400);Alert.alert('Pedido pronto',o.ticket+' • '+v.places[o.place]);
       }
       last.current=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]));
-      last.current.signedIn=!!v.me;set(v);report('');
-     }catch{if(id===seq.current)report(pairCode?'Confira o IP, o código, a rede e o servidor HTTPS.':usb?'Sem conexão. Confira o cabo e execute Conectar-USB.cmd no PC.':'Servidor indisponível. Confira a conexão local.')}
+      last.current.signedIn=!!v.me;set(v);report('');return true;
+    }catch{
+      if(id!==seq.current)return;
+      report(pairCode?'Reconectando... Confira o IP e o código do computador.':'Reconectando... Confira se o servidor está aberto.');
+      return false;
+    }
   }
-  useEffect(()=>{refresh();const t=setInterval(()=>{if(!lock.current)refresh()},usb?3000:5000);return()=>clearInterval(t)},[]);
+  useEffect(()=>{
+    let stop;
+    function change(state){
+      stop?.();++seq.current;
+      if(state==='active')stop=poll(()=>lock.current?true:refresh(),usb?3000:5000);
+    }
+    const sub=AppState.addEventListener('change',change);
+    change(AppState.currentState||'active');
+    return ()=>{sub.remove();stop?.();++seq.current};
+  },[]);
   useEffect(()=>{if(pause)return;const t=setInterval(()=>rotate(i=>i+1),7000);return()=>clearInterval(t)},[pause]);
   async function run(action,data,next){
     if(lock.current)return;
-    lock.current=true;
+    lock.current=true;++seq.current;
     try{
       const response=await api(action,data);
       if(usb&&action==='buy')Alert.alert('Pedido confirmado',response.ticket+' · '+s.places[data.place]);
@@ -74,6 +88,7 @@ export default function App(){
     }catch(e){Alert.alert('Confira os dados',e.message)}finally{lock.current=false}
   }
   function switchServer(wifi){
+    if(lock.current)return;
     try{
       if(wifi&&!/^\d{8}$/.test(code))throw Error('Informe os oito dígitos do código.')
       url=wifi?require('./endpoint')(address):'http://127.0.0.1:3877/api'
@@ -141,7 +156,7 @@ export default function App(){
     </View>
     {usb&&<Pressable onPress={()=>s.me&&!err?Alert.alert('Conexão','Saia da conta antes de trocar de servidor.'):showSetup(true)}><Text className="bg-blue-50 px-4 py-2 text-center text-xs font-bold text-club">{pairCode?'Wi-Fi HTTPS':'Emulador / USB'} · {err?'Reconectar':'Dados de teste · Conexão'}</Text></Pressable>}
     {offline&&<Text className="bg-gold px-4 py-2 text-center text-xs font-bold text-ink">Teste offline • sem envio, cobrança ou dados reais</Text>}
-    {!!err&&<Text className="bg-gold p-3 text-ink">{err}</Text>}
+    {!!err&&<View className="bg-gold p-3"><Text className="text-ink">{err}</Text><Action title="Reconectar agora" onPress={()=>{if(!lock.current)refresh()}}/></View>}
     <ScrollView key={page} className="flex-1 px-5" keyboardShouldPersistTaps="handled">
       {page==='Cardápio'&&<>
         <Pressable onPress={()=>rotate(i=>i+1)} className="mb-5 mt-2 rounded-2xl border-l-4 border-gold bg-ink p-5">
