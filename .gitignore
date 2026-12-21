@@ -1,0 +1,12 @@
+*.db
+*.db-*
+*.sqlite*
+.env*
+node_modules/
+.expo/
+dist/
+*.log
+*.pem
+*.key
+*.jks
+*.p12
