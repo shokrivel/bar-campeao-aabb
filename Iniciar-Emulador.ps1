@@ -35,13 +35,29 @@ for($i=0;$i -lt 100;$i++){
 }
 if(!$ready){throw 'Android nao inicializou em cinco minutos.'}
 if(@(Invoke-CampeaoAdb emu avd name)[0] -ne 'Campeao'){throw 'Feche os demais emuladores.'}
-if(!((Invoke-CampeaoAdb shell pm list packages br.aabb.barcampeao.usb) -contains 'package:br.aabb.barcampeao.usb')){
-$zip=Join-Path "$HOME\Downloads" 'Bar-Campeao-Android-Teste.zip'
-if(!(Test-Path $zip)){throw 'Baixe o ZIP do APK em https://github.com/shokrivel/bar-campeao-aabb/actions/runs/50854900322/artifacts/17461973636'}
-if((Get-FileHash $zip).Hash -ne '9d48b500778eff1891777ca695cb57d164be22f7ee2d43e5b04666d77d58e5b6'){throw 'Arquivo diferente do APK de teste 0.8 esperado.'}
-$dest=Join-Path $root 'app-08'
-Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
- Invoke-CampeaoAdb install -r (Join-Path $dest 'Bar-Campeao-Teste.apk')
+$package='br.aabb.barcampeao.usb'
+$installed=(Invoke-CampeaoAdb shell pm list packages $package) -contains "package:$package"
+$version=0
+if($installed){
+ $info=(Invoke-CampeaoAdb shell dumpsys package $package) -join " "
+ if($info -notmatch 'versionCode=(\d+)'){throw 'Nao foi possivel identificar a versao instalada.'}
+ $version=[int]$Matches[1]
+}
+if($version -lt 9){
+ $link='https://github.com/shokrivel/bar-campeao-aabb/actions/runs/50907609487/artifacts/17484686521'
+ $expected='b605227f67ffd2c1bdf3b5c86e40ef369ddaf7b00441f98b12bd232bda4ea95f'
+ $zip=Get-ChildItem -LiteralPath "$HOME\Downloads" -File -Filter 'Bar-Campeao-Android-Teste*.zip' |
+  Where-Object { $_.Length -eq 26242706 -and (Get-FileHash -LiteralPath $_.FullName).Hash -eq $expected } |
+  Select-Object -First 1
+ if($zip){
+  $dest=Join-Path $root 'app-09'
+  Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest -Force
+  Invoke-CampeaoAdb install -r (Join-Path $dest 'Bar-Campeao-Teste.apk')
+ }elseif(!$installed){
+  throw "Baixe o ZIP 0.9 em $link"
+ }else{
+  Write-Warning "Versao anterior mantida. Para atualizar, salve o ZIP em Downloads e inicie novamente. $link"
+ }
 }
 Invoke-CampeaoAdb reverse tcp:3877 tcp:3877
 Invoke-CampeaoAdb shell am start -n br.aabb.barcampeao.usb/.MainActivity
