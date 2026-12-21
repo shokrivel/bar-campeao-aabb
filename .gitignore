@@ -10,3 +10,4 @@ dist/
 *.key
 *.jks
 *.p12
+platform-tools/

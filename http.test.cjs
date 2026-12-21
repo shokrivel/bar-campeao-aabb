@@ -6,6 +6,7 @@ const server=require('./server.cjs')
 function session(){
   let cookie=''
   return async (action,data={},expected=200)=>{
+    if(action==='stream')return fetch('http://127.0.0.1:'+server.address().port+'/kitchen-events',{headers:{cookie},signal:AbortSignal.timeout(10000)})
     const response=await fetch('http://127.0.0.1:'+server.address().port+'/api',{
       method:'POST',headers:{cookie,'Content-Type':'application/json; charset=utf-8'},
       body:JSON.stringify({action,...data})
@@ -25,8 +26,15 @@ async function verify(){
  await panel('employeeCreate',employee)
  await kitchen('employeeLogin',employee)
  const buy={token:crypto.randomUUID(),cart:{'BEB-001':2},total:2100,tip:300,person:'Ana',place:'C',pay:'Presencial'}
+ assert.equal((await phone('stream')).status,403)
+ const stream=await kitchen('stream')
+ assert.equal(stream.status,200)
+ const reader=stream.body.getReader()
+ assert.match(new TextDecoder().decode((await reader.read()).value),/connected/)
  const order=await phone('buy',buy)
  assert.equal(order.ticket,'C1')
+ assert.equal(new TextDecoder().decode((await reader.read()).value).trim(),'data: refresh')
+ await reader.cancel()
  assert.deepEqual(await phone('buy',buy),order)
  assert.equal((await kitchen('state')).orders.length,1)
  await phone('move',{...order,place:'B'})
@@ -44,4 +52,4 @@ async function verify(){
  assert.equal((await phone('state')).orders[0].stage,4)
  console.log('HTTP OK: independent client, moderator and kitchen sessions; order C1 delivered at B')
 }
-server.listen(0,'127.0.0.1',()=>verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close()))
+server.listen(0,'127.0.0.1',()=>verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{server.closeAllConnections();server.close()}))

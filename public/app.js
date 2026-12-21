@@ -98,14 +98,32 @@ function employees(){
  s.employees.map(e=>'<article class="row"><div><b>'+esc(e.name)+'</b><small>'+esc(e.email)+'</small></div>'+btn(e.active?'Suspender acesso':'Reativar acesso','employeeToggle',e.id)+'</article>').join('')
 }
 
+let stream=null, pollingId=0
+function syncKitchen(){
+ const enabled=['moderador','equipe'].includes(s.role)&&page==='Pedidos'
+ if(!enabled&&stream){stream.close();stream=null}
+ if(!enabled||typeof EventSource==='undefined')return
+ const indicator=()=>{const el=$('#live');if(el)el.textContent=stream?.readyState===1?'Fila conectada':'Consulta a cada 4 segundos'}
+ if(!stream){
+  stream=new EventSource('/kitchen-events')
+  stream.onopen=indicator
+  stream.onerror=indicator
+  stream.onmessage=()=>{
+   if(busy)return
+   if($('form.dirty')||$('form:focus-within'))toast('A fila mudou. Termine a edição e toque em Pedidos.')
+   else refresh(true).catch(()=>toast('Reconectando à fila…'))
+  }
+ }
+ indicator()
+}
 function render(){
 let admin=s.role==='moderador',worker=admin||s.role==='equipe',pages=admin?['Pedidos','Catálogo','Gestão','Canal']:worker?['Pedidos']:['Cardápio','Carrinho','Pedidos','Canal']
 if(worker&&!pages.includes(page))page='Pedidos'
 $('#account').textContent=s.me?'Meu perfil':s.role?(s.operator||s.role)+' · Sair':'Entrar'
 $('#nav').innerHTML=pages.map(p=>btn(p+(p==='Carrinho'&&chosen().length?' ('+Object.values(cart).reduce((a,b)=>a+b,0)+')':''),'go',p,page===p?'on':'')).join('')
 document.body.classList.toggle('basket',page==='Cardápio'&&!!chosen().length);let html=page==='Cardápio'?menu():page==='Carrinho'?checkout():!s.role?account():page==='Perfil'&&s.me?profilePage():page==='Pedidos'?orders(admin,worker):page==='Catálogo'&&admin?adminPage():page==='Gestão'&&admin?manage():(admin?'':form('message',select('Tipo','kind',{Sugestão:'Sugestão',Reclamação:'Reclamação'})+'<textarea name="text" placeholder="Escreva para a moderação" required></textarea>','Enviar em privado'))+s.messages.map(m=>'<article><b>'+esc(m.kind)+' · '+esc(m.nick)+'</b><p>'+esc(m.text)+'</p>'+(m.reply?'<b>Moderação</b><p>'+esc(m.reply)+'</p>':admin?form('reply',field('Resposta','text'),'Responder',m.id):'Aguardando resposta')+'</article>').join('')
-$('#view').innerHTML=(page==='Cardápio'?'':'<h1>'+esc(page)+'</h1>')+html+(page==='Cardápio'&&chosen().length?btn('Ver carrinho     ·     '+br(sum()),'go','Carrinho','checkout'):'')}
-async function refresh(poll=false){let v=await call('state');if(poll&&busy)return
+$('#view').innerHTML=(page==='Cardápio'?'':'<h1>'+esc(page)+'</h1>')+(worker&&page==='Pedidos'?'<small id="live" role="status">Consulta a cada 4 segundos</small>':'')+html+(page==='Cardápio'&&chosen().length?btn('Ver carrinho     ·     '+br(sum()),'go','Carrinho','checkout'):'');syncKitchen()}
+async function refresh(poll=false){let id=++pollingId,v=await call('state');if(id!==pollingId||poll&&busy)return
 if(s.role&&(!v.role||s.me?.id!==v.me?.id)){cart={};token=crypto.randomUUID();edit='';preview=null;editingBanner='';if(poll)page='Cardápio'}
 for(let o of v.orders)if(v.me&&o.stage===2&&previous[o.ticket]<2){toast('Pedido '+o.ticket+' pronto!');navigator.vibrate?.([300,120,300])}
 previous=Object.fromEntries(v.orders.map(o=>[o.ticket,o.stage]))

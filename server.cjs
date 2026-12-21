@@ -62,13 +62,46 @@ check(!photo||(/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(photo
 products[i<0?products.length:i]={sku:p.sku,name:str(p.name),cat:str(p.cat),desc:String(p.desc||'').slice(0,250),price:p.price,off:p.off,active:p.active,icon:prev?.icon||'🍽️',photo}}}
 else throw Error('Ação inválida')}
 get('UPDATE state SET data=?').run(JSON.stringify(s));return result}
+// An invalidation contains no order details. Clients re-fetch authorized state.
+const watchers=new Set()
+function staffSession(req){
+  const session=accounts.state(req)
+  return session.until>Date.now()&&['moderador','equipe'].includes(session.role)
+}
+function kitchenStream(req,res){
+  if(!staffSession(req)){res.writeHead(403);res.end();return}
+  res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'})
+  res.write(': connected\n\n')
+  const notify=()=>{
+    if(!staffSession(req))return res.end()
+    res.write('data: refresh\n\n')
+  }
+  watchers.add(notify)
+  const heartbeat=setInterval(()=>{
+    if(!staffSession(req))res.end()
+    else res.write(': keepalive\n\n')
+  },20000)
+  res.on('close',()=>{clearInterval(heartbeat);watchers.delete(notify)})
+}
 const server=http.createServer(async(req,res)=>{
 res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'")
 try{
+if(req.method==='GET'&&req.url==='/kitchen-events'){
+  check(/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host)&&(!req.headers.origin||req.headers.origin==='http://'+req.headers.host))
+  return kitchenStream(req,res)
+}
 if(req.method==='GET'){let f=req.url==='/'?'index.html':req.url.slice(1);check(['index.html','app.js','style.css','excel.js','logo.png'].includes(f));res.setHeader('Content-Type',f.endsWith('.svg')?'image/svg+xml':f.startsWith('logo.')?'image/'+(f.endsWith('jpg')?'jpeg':f.split('.')[1]):f.endsWith('js')?'text/javascript':f.endsWith('css')?'text/css':'text/html');return res.end(fs.readFileSync(path.join(__dirname,'public',f)))}
 check(req.method==='POST'&&req.url==='/api'&&/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']||'')&&(!req.headers.origin||req.headers.origin==='http://'+req.headers.host)&&/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host))
 let raw='';req.setEncoding('utf8');for await(let part of req){raw+=part;check(raw.length<3000000)}
-db.exec('BEGIN IMMEDIATE');try{let out=api(req,res,JSON.parse(raw));db.exec('COMMIT');res.end(JSON.stringify(out))}catch(e){db.exec('ROLLBACK');throw e}
+const body=JSON.parse(raw)
+let result
+db.exec('BEGIN IMMEDIATE')
+try{result=api(req,res,body);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+res.end(JSON.stringify(result))
+if(['buy','move','next','receive','cancel','employeeToggle','logout'].includes(body.action)){
+  for(const notify of watchers)notify()
+}
 }catch(e){res.statusCode=400;res.end(JSON.stringify({error:e.message}))}})
+server.moderatorCode=accounts.moderator
 module.exports=server
 if(require.main===module)server.listen(Number(process.env.PORT||3877),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+'  |  Moderador: '+accounts.moderator))
