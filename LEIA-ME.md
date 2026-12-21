@@ -1,0 +1,28 @@
+# Bar Campeão - AABB • 0.3 • demonstração local
+Use apenas contas, pedidos e valores fictícios. Sem cobrança real.
+Extraia a pasta inteira em um local gravável. Requer Node.js 24 ou superior. No Windows abra Iniciar.cmd ou rode node server.cjs no terminal da pasta. Acesse http://127.0.0.1:3877 e mantenha o terminal aberto. Ctrl+C encerra. O SQLite cria clube.db nessa pasta. Reiniciar preserva registros e encerra sessões. Os códigos de equipe e moderador aparecem no terminal e mudam a cada execução.
+
+## Roteiro
+1. Abra o endereço em uma janela normal. Entre e crie uma conta de teste com nome, apelido, e-mail fictício e senha exclusiva para teste.
+2. Abra uma janela privada no mesmo computador. Entre com o código de moderador no último formulário. Em Gestão libere o fiado para a conta de teste. Use as duas janelas em paralelo.
+3. No cliente escolha dois sucos, vá ao carrinho, selecione Churrasqueira e adicione R$ 3 para Ana. Confira R$ 21. Confirme. Em Pedidos troque para Bar. A senha inicial C1 deve permanecer.
+4. Na moderação avance o pedido duas vezes. O aviso aparece no cliente com a página aberta. O navegador pode bloquear vibração. Aguarde até quatro segundos. Para evitar interrupções, formulários em edição pausam a atualização da tela. Se necessário, toque novamente em Pedidos.
+5. Confira o recebimento parcial, a mensagem privada e a resposta. Para simular outro funcionário, use outro perfil de navegador com o código de equipe.
+6. Em Catálogo exporte antes de importar. A aba Produtos do exemplo altera três itens, incluindo a desativação da batata. Revise a prévia. Nesta versão use imagem_url vazia ou a referência media:SKU gerada no arquivo exportado. Cadastre fotos no painel. A planilha não transfere fotos entre bancos. Limite de 500 itens por importação.
+
+## Testes
+Execute node test.cjs com o Node.js 24 ou superior. A suíte usa SQLite em memória e simula requisições diretamente no servidor. Não altera o banco local.
+
+## Limites
+Protótipo web para um único computador. Sem publicação, aplicações nativas, acesso pela rede, verificação de identidade, CPF, telefone, WhatsApp, push em segundo plano, cartões ou gateway. A gorjeta é um registro, sem repasse. Caixa acumulado, sem fechamento por turno ou auditoria completa. Antes de qualquer piloto real, implementar autenticação administrativa individual, limites de acesso, privacidade e retenção, validação de arquivos no servidor, backups e testes em dispositivos. Não exponha o servidor à internet.
+
+## Interface do cliente em React Native
+O iniciador do Windows abre a versão web com CSS próprio e os painéis. A captura Tela.png mostra essa versão com dados de demonstração em 410 px. O PNG original da marca está incluído nas duas interfaces.
+
+A pasta mobile contém o código experimental do cliente em React Native com Expo e NativeWind 4. O painel continua no navegador. Com Node 24 e acesso ao npm, execute a partir de mobile
+    npm install
+    npx expo install --check
+    npx expo start --clear
+Use ambiente de desenvolvimento compatível com Expo SDK 53. Mantenha o servidor local em execução. O app aponta para 127.0.0.1 na porta 3877. Em emulador Android com ADB execute adb reverse tcp:3877 tcp:3877 antes de abrir. Para o simulador iOS, execute o servidor no mesmo Mac. Celular fora desse ambiente não acessa diretamente o servidor do PC. Não há APK ou IPA incluído.
+
+A sintaxe JSX foi verificada. Instalação das dependências, transformação do NativeWind, sessão por cookie, acesso HTTP local e funcionamento no aparelho ainda precisam de validação. A versão web é a referência disponível para demonstração. Apenas dados fictícios.
