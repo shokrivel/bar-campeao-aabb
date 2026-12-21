@@ -1,1 +1,15 @@
-{"expo":{"name":"Bar Campeão - AABB","slug":"bar-campeao-aabb","version":"0.5.0","orientation":"portrait","userInterfaceStyle":"light","ios":{"bundleIdentifier":"br.aabb.barcampeao"},"android":{"package":"br.aabb.barcampeao"}}}
+{
+  "expo": {
+    "name": "Bar Campeão - AABB",
+    "slug": "bar-campeao-aabb",
+    "version": "0.6.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "br.aabb.barcampeao"
+    },
+    "android": {
+      "package": "br.aabb.barcampeao"
+    }
+  }
+}

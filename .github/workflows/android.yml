@@ -1,0 +1,58 @@
+name: Android demo
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-demo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_PUBLIC_DEMO: '1'
+      EXPO_NO_TELEMETRY: '1'
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node test.cjs && node mobile/demo.test.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm install --include=dev --no-fund --no-audit
+      - name: Generate Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Compile standalone demo for phones
+        working-directory: mobile/android
+        run: bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon --max-workers=2 --stacktrace
+      - name: Check APK signature and JS bundle
+        working-directory: mobile/android/app/build/outputs/apk/release
+        run: |
+          APK=app-release.apk
+          test -s "$APK"
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$APK"
+          unzip -Z1 "$APK" > files.txt
+          grep -qx 'assets/index.android.bundle' files.txt
+          mv "$APK" Bar-Campeao-Demo.apk
+          sha256sum Bar-Campeao-Demo.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bar-Campeao-Android-Demo
+          path: |
+            mobile/android/app/build/outputs/apk/release/Bar-Campeao-Demo.apk
+            mobile/android/app/build/outputs/apk/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

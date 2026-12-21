@@ -6,8 +6,11 @@ import {Image} from 'expo-image';
 import {randomUUID} from 'expo-crypto';
 import logo from './logo';
 
-const url='http://127.0.0.1:3877/api';
+const offline=process.env.EXPO_PUBLIC_DEMO==='1';
+const demo=offline?require('./demo')():null;
+const url=process.env.EXPO_PUBLIC_API_URL||'http://127.0.0.1:3877/api';
 async function api(action,data={}){
+  if(demo)return demo(action,data);
   const res=await fetch(url,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,action})});
   const value=await res.json();
   if(!res.ok) throw Error(value.error);
@@ -106,8 +109,9 @@ export default function App(){
     <View className="flex-row items-center gap-3 px-5 py-3">
       <Image source={logo} contentFit="contain" style={{width:68,height:68}}/>
       <View className="flex-1"><Text className="text-xl font-black tracking-tight text-ink">Bar Campeão</Text><Text className="text-xs font-bold tracking-widest text-club">AABB</Text></View>
-      <Action title={s.me?'Meu perfil':'Entrar'} onPress={openAccount}/>
+      {offline?<Text className="font-bold text-club">DEMO</Text>:<Action title={s.me?'Meu perfil':'Entrar'} onPress={openAccount}/>}
     </View>
+    {offline&&<Text className="bg-gold px-4 py-2 text-center text-xs font-bold text-ink">Teste offline • sem envio, cobrança ou dados reais</Text>}
     {!!err&&<Text className="bg-gold p-3 text-ink">{err}</Text>}
     <ScrollView key={page} className="flex-1 px-5" keyboardShouldPersistTaps="handled">
       {page==='Cardápio'&&<>
@@ -159,7 +163,7 @@ export default function App(){
           <Choices options={dict(['Sem gorjeta',...s.staff])} choose={assign} value={person}/>
           {person!=='Sem gorjeta'&&input('tip','Valor em reais')}
           <Text className="my-5 text-xl font-bold text-ink">Total   {money(subtotal+tip)}</Text>
-          <Action primary title={s.me?'Confirmar pedido':'Entrar para finalizar'} onPress={()=>{
+          <Action primary title={offline?'Simular pedido':s.me?'Confirmar pedido':'Entrar para finalizar'} onPress={()=>{
             if(!s.me)return openAccount();
             if(!Number.isFinite(tip)||tip<0)return Alert.alert('Revise a gorjeta');
             token.current??=randomUUID();
@@ -180,6 +184,7 @@ export default function App(){
           </View>
           {o.items.map(i=><Text key={i.sku}>{i.q} × {i.name}</Text>)}
           {o.notes.map((n,i)=><Text key={i} className="mt-2 bg-yellow-100 p-2">{n}</Text>)}
+          {offline&&o.stage<4&&<Action title={'Simular → '+s.stages[o.stage+1]} onPress={()=>run('advance',{ticket:o.ticket,stage:o.stage},'Pedidos')}/>}
           {o.stage<3&&<><Text className="mt-4 font-bold">Alterar destino</Text><Choices options={s.places} value={o.place} choose={p=>p!==o.place&&run('move',{ticket:o.ticket,place:p},'Pedidos')}/></>}
         </View>)}
       </>}
@@ -193,7 +198,7 @@ export default function App(){
     </ScrollView>
     {page==='Cardápio'&&!!items.length&&<View className="px-5 py-2"><Action primary title={'Ver carrinho   ·   '+money(subtotal)} onPress={()=>go('Carrinho')}/></View>}
     <View className="flex-row justify-around border-t border-slate-200 bg-white py-1">
-      {['Cardápio','Carrinho','Pedidos','Canal'].map(p=><Pressable key={p} className="px-1 py-4" onPress={()=>{write({});setRecovery('');setReset(false);toggle(false);go(p)}}><Text className={page===p?'font-black text-club':'font-medium text-slate-600'}>{p}</Text></Pressable>)}
+      {(offline?['Cardápio','Carrinho','Pedidos']:['Cardápio','Carrinho','Pedidos','Canal']).map(p=><Pressable key={p} className="px-1 py-4" onPress={()=>{write({});setRecovery('');setReset(false);toggle(false);go(p)}}><Text className={page===p?'font-black text-club':'font-medium text-slate-600'}>{p}</Text></Pressable>)}
     </View>
   </SafeAreaView></SafeAreaProvider>;
 }
