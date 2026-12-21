@@ -55,8 +55,8 @@ else if(a==='place'){check(/^[A-Z]$/.test(b.code)&&!s.places[b.code],'Use uma in
 else if(a==='banner')require('./banners.cjs').update(s,b)
 else if(a==='person'){let n=str(b.name,40);check(!s.staff.includes(n));s.staff.push(n)}
 else if(a==='products'){
-let seen=new Set();check(Array.isArray(b.rows)&&b.rows.length)
-for(let p of b.rows){check(/^[A-Z0-9-]{1,30}$/.test(p.sku)&&!seen.has(p.sku)&&money(p.price)&&p.price>0&&Number.isInteger(p.off)&&p.off>=0&&p.off<=100&&typeof p.active==='boolean','Confira SKU, preço, desconto e duplicatas');seen.add(p.sku)
+let seen=new Set();check(Array.isArray(b.rows)&&b.rows.length&&b.rows.length<=500)
+for(let p of b.rows){check(typeof p.sku==='string'&&String(p.desc??'').length<=250&&/^[A-Z0-9-]{1,30}$/.test(p.sku)&&!seen.has(p.sku)&&money(p.price)&&p.price>0&&Number.isInteger(p.off)&&p.off>=0&&p.off<=100&&typeof p.active==='boolean','Confira SKU, preço, desconto e duplicatas');seen.add(p.sku)
 let i=products.findIndex(x=>x.sku===p.sku),prev=products[i],photo=p.photo??prev?.photo??''
 check(!photo||(/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(photo)&&photo.length<300000),'Imagem inválida')
 products[i<0?products.length:i]={sku:p.sku,name:str(p.name),cat:str(p.cat),desc:String(p.desc||'').slice(0,250),price:p.price,off:p.off,active:p.active,icon:prev?.icon||'🍽️',photo}}}
