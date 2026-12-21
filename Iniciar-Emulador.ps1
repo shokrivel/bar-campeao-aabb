@@ -43,18 +43,18 @@ if($installed){
  if($info -notmatch 'versionCode=(\d+)'){throw 'Nao foi possivel identificar a versao instalada.'}
  $version=[int]$Matches[1]
 }
-if($version -lt 9){
- $link='https://github.com/shokrivel/bar-campeao-aabb/actions/runs/50907609487/artifacts/17484686521'
- $expected='b605227f67ffd2c1bdf3b5c86e40ef369ddaf7b00441f98b12bd232bda4ea95f'
+if($version -lt 11){
+ $link='https://github.com/shokrivel/bar-campeao-aabb/actions/runs/50918620940/artifacts/17488999362'
+ $expected='25b56820c91bf7b3127e493d02c1966035b4be6d72159622e0dde743e7392ff4'
  $zip=Get-ChildItem -LiteralPath "$HOME\Downloads" -File -Filter 'Bar-Campeao-Android-Teste*.zip' |
-  Where-Object { $_.Length -eq 26242706 -and (Get-FileHash -LiteralPath $_.FullName).Hash -eq $expected } |
+  Where-Object { $_.Length -eq 26244278 -and (Get-FileHash -LiteralPath $_.FullName).Hash -eq $expected } |
   Select-Object -First 1
  if($zip){
-  $dest=Join-Path $root 'app-09'
+  $dest=Join-Path $root 'app-11'
   Expand-Archive -LiteralPath $zip.FullName -DestinationPath $dest -Force
   Invoke-CampeaoAdb install -r (Join-Path $dest 'Bar-Campeao-Teste.apk')
  }elseif(!$installed){
-  throw "Baixe o ZIP 0.9 em $link"
+  throw "Baixe o ZIP 0.11 em $link"
  }else{
   Write-Warning "Versao anterior mantida. Para atualizar, salve o ZIP em Downloads e inicie novamente. $link"
  }
