@@ -91,9 +91,10 @@ if(req.method==='GET'&&req.url==='/kitchen-events'){
   return kitchenStream(req,res)
 }
 if(req.method==='GET'){let f=req.url==='/'?'index.html':req.url.slice(1);check(['index.html','app.js','style.css','excel.js','logo.png'].includes(f));res.setHeader('Content-Type',f.endsWith('.svg')?'image/svg+xml':f.startsWith('logo.')?'image/'+(f.endsWith('jpg')?'jpeg':f.split('.')[1]):f.endsWith('js')?'text/javascript':f.endsWith('css')?'text/css':'text/html');return res.end(fs.readFileSync(path.join(__dirname,'public',f)))}
-check(req.method==='POST'&&req.url==='/api'&&/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']||'')&&(!req.headers.origin||req.headers.origin==='http://'+req.headers.host)&&/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host))
+check(req.method==='POST'&&req.url==='/api'&&/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']||'')&&(req.localClientOnly===true||((!req.headers.origin||req.headers.origin==='http://'+req.headers.host)&&/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host))))
 let raw='';req.setEncoding('utf8');for await(let part of req){raw+=part;check(raw.length<3000000)}
 const body=JSON.parse(raw)
+if(req.localClientOnly){check(require('./lan.cjs').apiActions.has(body.action));check(!['moderador','equipe'].includes(accounts.state(req).role))}
 let result
 db.exec('BEGIN IMMEDIATE')
 try{result=api(req,res,body);db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}

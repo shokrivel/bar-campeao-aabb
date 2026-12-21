@@ -59,7 +59,7 @@ module.exports=function accounts(db){
     for(const [key,f] of failures)if(f.until<=now)failures.delete(key)
     const session=sessions.get(sid)||{}, {role='',uid,employee}=session,a=b.action
     function cookie(value,seconds){
-      res.setHeader('Set-Cookie','sid='+value+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+seconds)
+      res.setHeader('Set-Cookie','sid='+value+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+seconds+(req.localClientOnly?'; Secure':''))
     }
     function login(role,uid,employee){
       sessions.delete(sid)
